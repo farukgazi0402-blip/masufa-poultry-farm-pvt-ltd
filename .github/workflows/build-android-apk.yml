@@ -28,13 +28,28 @@ jobs:
       - name: Install Cordova CLI
         run: npm install -g cordova
 
-      - name: Initialize Cordova project if missing
+      - name: Prepare Cordova project and Android platform
         run: |
-          if [ ! -f "config.xml" ]; then
+          if [ -f "config.xml" ]; then
+            mkdir -p www
+            if [ ! -d "platforms/android" ]; then
+              cordova platform add android --no-telemetry
+            fi
+          else
             cordova create cordova-app com.masufa.poultryerp "MaSuFa Poultry Farm"
             cd cordova-app
-            cordova platform add android
+            cordova platform add android --no-telemetry
           fi
+
+      - name: Add Cordova plugins for sharing and file access
+        run: |
+          WORK_DIR="."
+          if [ -d "cordova-app" ]; then
+            WORK_DIR="cordova-app"
+          fi
+          cd "$WORK_DIR"
+          cordova plugin add cordova-plugin-x-socialsharing --no-telemetry || true
+          cordova plugin add cordova-plugin-file --no-telemetry || true
 
       - name: Copy HTML app into Cordova www directory
         run: |
@@ -42,6 +57,7 @@ jobs:
           if [ -d "cordova-app/www" ]; then
             TARGET_DIR="cordova-app"
           fi
+          mkdir -p "$TARGET_DIR/www"
           rm -rf "$TARGET_DIR/www"/*
           if [ -f "MaSuFa_Poultry_Farm_ERP_GitHub_Ready.html" ]; then
             cp "MaSuFa_Poultry_Farm_ERP_GitHub_Ready.html" "$TARGET_DIR/www/index.html"
@@ -57,8 +73,8 @@ jobs:
           if [ -d "cordova-app" ]; then
             cd cordova-app
           fi
-          cordova prepare android
-          cordova build android --debug
+          cordova prepare android --no-telemetry
+          cordova build android --debug --no-telemetry
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
