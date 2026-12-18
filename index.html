@@ -326,6 +326,16 @@
             font-size: 0.75rem;
         }
 
+
+        @keyframes masuFaDropIn {
+            0% { transform: translateY(-90px); opacity: 0; }
+            65% { transform: translateY(8px); opacity: 1; }
+            82% { transform: translateY(-3px); }
+            100% { transform: translateY(0); opacity: 1; }
+        }
+        .masufa-drop-in { animation: masuFaDropIn 900ms cubic-bezier(.2,.8,.25,1) both; }
+        @keyframes authButtonSpin { to { transform: rotate(360deg); } }
+        .auth-loading-spinner { display:inline-block; width:18px; height:18px; border:3px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:authButtonSpin .7s linear infinite; vertical-align:middle; }
     </style>
 </head>
 <body class="pb-28">
@@ -335,7 +345,7 @@
       <div class="w-full max-w-md rounded-3xl border border-slate-200 bg-white/95 p-6 shadow-xl">
         <div class="mb-5 text-center">
           <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-100 text-2xl">🔐</div>
-          <h2 class="font-display text-2xl font-black text-slate-900 leading-tight">MaSuFa Poultry Farm Private Limited</h2>
+          <h2 id="masufa-login-title" class="font-display text-2xl font-black text-slate-900 leading-tight masufa-drop-in">MaSuFa Poultry Farm Private Limited</h2>
           <p class="mt-2 text-sm text-slate-600">Sign in to access your farm dashboard</p>
         </div>
         <div class="space-y-3">
@@ -349,7 +359,7 @@
             </button>
           </div>
           <div id="firebase-auth-message" role="status" aria-live="polite" class="hidden rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"></div>
-          <button id="firebase-signin-btn" type="button" class="w-full rounded-xl bg-teal-700 px-4 py-3 font-extrabold text-white">Sign In</button>
+          <button id="firebase-signin-btn" type="button" class="w-full rounded-xl bg-teal-700 px-4 py-3 font-extrabold text-white inline-flex items-center justify-center gap-2"><span id="firebase-signin-spinner" class="auth-loading-spinner hidden" aria-hidden="true"></span><span id="firebase-signin-label">Sign In</span></button>
 
         </div>
         <p class="mt-4 text-center text-[11px] leading-relaxed text-slate-500">Sign in using the email address and password already registered in Firebase Authentication.</p>
@@ -370,7 +380,6 @@
             <h1 id="header-farm-name" class="font-display font-black text-[17px] sm:text-xl tracking-tight text-slate-900 leading-tight flex-1 min-w-0 truncate">
                 MaSuFa Poultry Farm Pvt. Ltd.
             </h1>
-            <button id="firebase-signout-btn" type="button" class="shrink-0 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[10px] font-extrabold text-rose-800">SIGN OUT</button>
         </div>
     </header>
 
@@ -1252,6 +1261,9 @@
                 </button>
                 <h2 class="font-display font-extrabold text-lg sm:text-xl text-slate-900 uppercase leading-tight text-center px-9 truncate">MORE • REPORTS & SETTINGS</h2>
             </div>
+            <div class="flex justify-end px-1.5">
+                <button id="firebase-signout-btn" type="button" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-extrabold text-rose-800 active:scale-95 transition">SIGN OUT</button>
+            </div>
 
             <div class="grid grid-cols-2 gap-[4px]">
                 <button onclick="navigateTo('reports')" class="bento-card p-2.5 text-left bg-gradient-to-br from-violet-50 via-indigo-50/70 to-white border-b-[3px] border-b-violet-300 active:scale-[0.99] transition">
@@ -1742,7 +1754,7 @@
 
     </main>
 
-    <!-- ==================== 2-SECOND PROCESSING SPINNER POPUP MODAL ==================== -->
+    <!-- ==================== 1-SECOND PROCESSING SPINNER POPUP MODAL ==================== -->
     <div id="entry-processing-modal" class="hidden fixed inset-0 z-[80] bg-slate-950/55 backdrop-blur-[3px] flex items-center justify-center p-4 no-print">
         <div class="w-full max-w-xs rounded-3xl bg-white/95 backdrop-blur-xl p-5 shadow-2xl border border-teal-200 flex flex-col items-center justify-center gap-3 text-center page-animate">
             <div class="w-11 h-11 rounded-full border-4 border-teal-100 border-t-teal-600 animate-spin"></div>
@@ -1951,9 +1963,14 @@
                         <input type="date" id="a4-report-to" oninput="this.dataset.userEdited='1'; window._a4DateFilterActive=true; renderA4ReportPreview();" onchange="this.dataset.userEdited='1'; window._a4DateFilterActive=true; renderA4ReportPreview();" class="w-full px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold">
                     </div>
                 </div>
-                <button type="button" onclick="printA4ReportSheet()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-teal-100 to-emerald-100 text-teal-950 border border-teal-300 text-xs font-extrabold uppercase tracking-wider shadow-2xs">
-                    OPEN A4 PDF
-                </button>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button type="button" onclick="downloadOrShareA4ReportPdf()" class="w-full py-2.5 px-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white border border-teal-700 text-[11px] font-extrabold uppercase tracking-wide shadow-sm">
+                        DOWNLOAD / SHARE PDF
+                    </button>
+                    <button type="button" onclick="printA4ReportSheet()" class="w-full py-2.5 px-2 rounded-xl bg-gradient-to-r from-teal-100 to-emerald-100 text-teal-950 border border-teal-300 text-[11px] font-extrabold uppercase tracking-wide shadow-2xs">
+                        PRINT / SAVE PDF
+                    </button>
+                </div>
             </div>
 
             <div id="a4-report-preview-body" class="p-3 overflow-y-auto space-y-2 text-xs"></div>
@@ -2502,6 +2519,28 @@
 
         let appData = loadData();
 
+        // Bridge used by Firebase Cloud Firestore sync. Data remains available to
+        // the existing ERP code while allowing the authenticated user's cloud copy.
+        window.getErpDataSnapshot = function() {
+            return JSON.parse(JSON.stringify(appData));
+        };
+        window.loadErpDataSnapshot = function(cloudData) {
+            try {
+                const normalized = normalizeLoadedData(cloudData);
+                if (!normalized) return false;
+                appData = normalized;
+                const serialized = JSON.stringify(appData);
+                try { localStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
+                try { window.name = 'MASUFA_ERP:' + serialized; } catch (e) {}
+                saveToIndexedDB(appData);
+                if (typeof renderAll === 'function') renderAll();
+                return true;
+            } catch (e) {
+                console.error('Could not apply cloud ERP data:', e);
+                return false;
+            }
+        };
+
         function saveData() {
             appData._lastSavedAt = Date.now();
             const serialized = JSON.stringify(appData);
@@ -2514,6 +2553,10 @@
                 window.name = 'MASUFA_ERP:' + serialized;
             } catch (e) {}
             saveToIndexedDB(appData);
+            // Firebase module installs this function after authentication initializes.
+            if (typeof window.saveErpDataToCloud === 'function') {
+                window.saveErpDataToCloud(appData);
+            }
         }
 
         window.addEventListener('pagehide', saveData);
@@ -3879,7 +3922,7 @@ function renderBatchDetailsPage() {
                 if (pModal) pModal.classList.add('hidden');
                 window._processingActive = false;
                 if (typeof callbackFn === 'function') callbackFn();
-            }, 2000);
+            }, 1000);
         }
 
         function askConfirmation(title, message, onConfirm) {
@@ -8326,26 +8369,95 @@ function renderBatchDetailsPage() {
         window._a4PrintLock = false;
 
         function triggerSingleA4Print(reportHTML) {
-            const printEl = document.getElementById('a4-printable-sheet');
-            if (!printEl || !reportHTML) return;
+            // All buttons labelled PDF now generate a real PDF file first and offer native sharing when supported.
             if (window._a4PrintLock) return;
             window._a4PrintLock = true;
+            const base = 'MaSuFa-Report-' + new Date().toISOString().slice(0,10);
+            Promise.resolve(generateAndSharePdfFromHTML(reportHTML, base))
+                .catch(err => { console.error('PDF export failed:', err); })
+                .finally(() => { window._a4PrintLock = false; });
+        }
 
-            printEl.innerHTML = reportHTML;
-            printEl.classList.remove('hidden');
-            document.body.classList.add('printing-a4-report');
+        async function ensureHtml2PdfLoaded() {
+            if (typeof window.html2pdf === 'function') return true;
+            if (window._html2pdfLoading) return window._html2pdfLoading;
+            window._html2pdfLoading = new Promise((resolve) => {
+                const script = document.createElement('script');
+                script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+                script.async = true;
+                script.onload = () => resolve(typeof window.html2pdf === 'function');
+                script.onerror = () => resolve(false);
+                document.head.appendChild(script);
+            });
+            return window._html2pdfLoading;
+        }
 
-            const releaseLock = () => {
-                cleanupA4PrintMode();
-                window._a4PrintLock = false;
-            };
+        async function downloadOrShareA4ReportPdf() {
+            const fromStr = document.getElementById('a4-report-from')?.value || '';
+            const toStr = document.getElementById('a4-report-to')?.value || '';
+            const reportHTML = buildA4ReportHTML(_activeA4PageKey, fromStr, toStr);
+            const base = 'MaSuFa-' + String(_activeA4PageKey || 'Report').replace(/[^a-z0-9_-]/gi, '-') + '-' + new Date().toISOString().slice(0,10);
+            await generateAndSharePdfFromHTML(reportHTML, base);
+        }
 
-            setTimeout(() => {
-                try {
-                    window.print();
-                } catch (err) {}
-                setTimeout(releaseLock, 900);
-            }, 100);
+        async function generateAndSharePdfFromHTML(reportHTML, filenameBase = 'MaSuFa-Report') {
+            if (!reportHTML) {
+                if (typeof showToast === 'function') showToast('NO REPORT DATA TO EXPORT');
+                else alert('No report data to export.');
+                return;
+            }
+            const ready = await ensureHtml2PdfLoaded();
+            if (!ready) {
+                alert('PDF generator could not load. Check your internet connection, then use the Print / Save PDF option.');
+                return;
+            }
+            const host = document.createElement('div');
+            host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#111827;z-index:-1;';
+            host.innerHTML = reportHTML;
+            document.body.appendChild(host);
+            const filename = filenameBase.toLowerCase().endsWith('.pdf') ? filenameBase : filenameBase + '.pdf';
+            try {
+                const worker = window.html2pdf().set({
+                    margin: [8, 8, 8, 8],
+                    filename,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                    pagebreak: { mode: ['css', 'legacy'] }
+                }).from(host).toPdf();
+                const pdfBlob = await worker.output('blob');
+                if (!pdfBlob || pdfBlob.size < 100) throw new Error('Generated PDF is empty.');
+                const file = new File([pdfBlob], filename, { type: 'application/pdf' });
+                if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                    try {
+                        await navigator.share({ files: [file], title: 'MaSuFa Poultry Farm Report', text: 'PDF report' });
+                        if (typeof showToast === 'function') showToast('PDF READY TO SHARE');
+                    } catch (shareError) {
+                        if (shareError && shareError.name === 'AbortError') return;
+                        downloadBlob(pdfBlob, filename);
+                    }
+                } else {
+                    downloadBlob(pdfBlob, filename);
+                    if (typeof showToast === 'function') showToast('PDF DOWNLOADED. OPEN DOWNLOADS TO SHARE IT.');
+                }
+            } catch (error) {
+                console.error('PDF generation failed:', error);
+                alert('PDF could not be generated. Please check your internet connection and try again.');
+            } finally {
+                host.remove();
+            }
+        }
+
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 30000);
         }
 
         function printA4ReportSheet() {
@@ -8433,6 +8545,9 @@ window.addEventListener('storage', (ev) => {
       import {
         getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut
       } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+      import {
+        getFirestore, doc, getDoc, setDoc
+      } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
       // Firebase Web App configuration
       const firebaseConfig = {
@@ -8451,6 +8566,8 @@ window.addEventListener('storage', (ev) => {
       const emailInput = document.getElementById("firebase-auth-email");
       const passwordInput = document.getElementById("firebase-auth-password");
       const signInBtn = document.getElementById("firebase-signin-btn");
+      const signInSpinner = document.getElementById("firebase-signin-spinner");
+      const signInLabel = document.getElementById("firebase-signin-label");
       const togglePasswordBtn = document.getElementById("firebase-toggle-password");
       const eyeIcon = document.getElementById("firebase-eye-icon");
       const signOutBtn = document.getElementById("firebase-signout-btn");
@@ -8485,7 +8602,7 @@ window.addEventListener('storage', (ev) => {
           "auth/wrong-password": "Incorrect email or password. Please try again.",
           "auth/too-many-requests": "Too many attempts. Please try again later.",
           "auth/operation-not-allowed": "Enable Email/Password in Firebase Console > Authentication > Sign-in method.",
-          "auth/network-request-failed": "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন.",
+          "auth/network-request-failed": "Check your internet connection and try again.",
           "auth/unauthorized-domain": "Add this hosting domain in Firebase Console > Authentication > Settings."
         };
         return map[error.code] || error.message || "Authentication failed.";
@@ -8500,24 +8617,98 @@ window.addEventListener('storage', (ev) => {
         try {
           const firebaseApp = initializeApp(firebaseConfig);
           const auth = getAuth(firebaseApp);
+          const db = getFirestore(firebaseApp);
+          let cloudSyncReady = false;
+          let cloudSaveTimer = null;
+          let cloudLoadInProgress = false;
+          const cloudDocFor = user => doc(db, "users", user.uid, "erp", "main");
 
-          onAuthStateChanged(auth, user => {
+          // Save the current user's ERP data to Firestore after local changes.
+          window.saveErpDataToCloud = function(data) {
+            const user = auth.currentUser;
+            if (!user || !cloudSyncReady || cloudLoadInProgress || !data) return;
+            if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
+            const snapshot = JSON.parse(JSON.stringify(data));
+            cloudSaveTimer = setTimeout(async () => {
+              try {
+                await setDoc(cloudDocFor(user), {
+                  data: snapshot,
+                  updatedAt: Date.now(),
+                  ownerUid: user.uid
+                });
+                window.dispatchEvent(new CustomEvent("erp-cloud-sync-status", { detail: { ok: true } }));
+              } catch (error) {
+                console.error("Firebase cloud save failed:", error);
+                window.dispatchEvent(new CustomEvent("erp-cloud-sync-status", { detail: { ok: false, message: error.message } }));
+              }
+            }, 700);
+          };
+
+          onAuthStateChanged(auth, async user => {
+            cloudSyncReady = false;
             if (user) {
               authScreen.classList.add("hidden");
               appShell.classList.remove("hidden");
               signOutBtn.classList.remove("hidden");
+              cloudLoadInProgress = true;
+              try {
+                const cloudSnap = await getDoc(cloudDocFor(user));
+                if (cloudSnap.exists() && cloudSnap.data() && cloudSnap.data().data) {
+                  // Cloud copy is authoritative when it already exists.
+                  window.loadErpDataSnapshot(cloudSnap.data().data);
+                } else {
+                  // First cloud login: migrate this device's existing records.
+                  const localSnapshot = window.getErpDataSnapshot && window.getErpDataSnapshot();
+                  if (localSnapshot) {
+                    await setDoc(cloudDocFor(user), {
+                      data: localSnapshot,
+                      updatedAt: Date.now(),
+                      ownerUid: user.uid
+                    });
+                  }
+                }
+                cloudSyncReady = true;
+                showMessage("Signed in. Cloud data sync is ready.", false);
+              } catch (error) {
+                console.error("Firebase cloud load failed:", error);
+                showMessage("Signed in, but cloud data could not be loaded. Check Firestore setup and security rules.");
+                // Keep cloud writes disabled rather than accidentally overwriting cloud data.
+              } finally {
+                cloudLoadInProgress = false;
+              }
             } else {
+              cloudSyncReady = false;
               appShell.classList.add("hidden");
               authScreen.classList.remove("hidden");
+              signOutBtn.classList.add("hidden");
             }
           });
 
           signInBtn.addEventListener("click", async () => {
+            if (signInBtn.disabled) return;
             try {
               const { email, password } = getCredentials();
+              signInBtn.disabled = true;
+              signInSpinner.classList.remove("hidden");
+              signInLabel.textContent = "Signing In...";
+              signInBtn.classList.add("opacity-80", "cursor-wait");
+              messageBox.classList.add("hidden");
               await signInWithEmailAndPassword(auth, email, password);
               showMessage("Signed in successfully.", false);
-            } catch (error) { showMessage(friendlyError(error)); }
+            } catch (error) {
+              showMessage(friendlyError(error));
+            } finally {
+              signInBtn.disabled = false;
+              signInSpinner.classList.add("hidden");
+              signInLabel.textContent = "Sign In";
+              signInBtn.classList.remove("opacity-80", "cursor-wait");
+            }
+          });
+          passwordInput.addEventListener("keydown", event => {
+            if (event.key === "Enter") signInBtn.click();
+          });
+          emailInput.addEventListener("keydown", event => {
+            if (event.key === "Enter") passwordInput.focus();
           });
           signOutBtn.addEventListener("click", async () => {
             try { await signOut(auth); }
