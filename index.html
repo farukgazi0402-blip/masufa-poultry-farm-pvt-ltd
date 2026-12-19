@@ -8811,5 +8811,409 @@ window.addEventListener('storage', (ev) => {
         }
       }
     </script>
+
+
+<script>
+// ==================== VECTOR TEXT PDF + SAFE BACK BUTTON & SWIPE-BACK ====================
+(function () {
+    // 1. Vector Text PDF Generator (sharp at any zoom level, no rasterization)
+    function pdfEscapeText(str) {
+        return String(str || '')
+            .replace(/₹/g, 'Rs. ')
+            .replace(/•/g, '-')
+            .replace(/→/g, '->')
+            .replace(/[^ -~]/g, ' ')
+            .replace(/\/g, '\\')
+            .replace(/\(/g, '\(')
+            .replace(/\)/g, '\)');
+    }
+
+    function wrapPdfLine(text, maxChars) {
+        const clean = pdfEscapeText(text);
+        if (clean.length <= maxChars) return [clean];
+        const words = clean.split(' ');
+        const lines = [];
+        let cur = '';
+        for (const w of words) {
+            const next = cur ? cur + ' ' + w : w;
+            if (next.length > maxChars) {
+                if (cur) lines.push(cur);
+                cur = w.slice(0, maxChars);
+            } else {
+                cur = next;
+            }
+        }
+        if (cur) lines.push(cur);
+        return lines;
+    }
+
+    function buildVectorTextPdfBlob(title, rowsOrLines) {
+        const pageW = 595.28; // A4 portrait in vector points
+        const pageH = 841.89;
+        const marginX = 34;
+        const topY = 795;
+        const bottomY = 46;
+
+        const pages = [];
+        let curOps = [];
+        let y = topY;
+
+        const ensureSpace = (needed) => {
+            if (y - needed < bottomY) {
+                pages.push(curOps);
+                curOps = [];
+                y = topY;
+            }
+        };
+
+        const addVectorHeader = (docTitle) => {
+            ensureSpace(44);
+            curOps.push(`0.06 0.46 0.43 rg ${marginX} ${(y - 22).toFixed(2)} ${pageW - marginX * 2} 28 re f`);
+            curOps.push(`BT /F2 13 Tf 1 1 1 rg 1 0 0 1 ${marginX + 10} ${(y - 13).toFixed(2)} Tm (${pdfEscapeText(docTitle || 'MaSuFa Poultry Farm Report')}) Tj ET`);
+            y -= 34;
+            curOps.push(`BT /F1 8.5 Tf 0.32 0.38 0.46 rg 1 0 0 1 ${marginX} ${y.toFixed(2)} Tm (Generated: ${pdfEscapeText(new Date().toLocaleString())}  |  Vector Text PDF - Zoom Sharp) Tj ET`);
+            y -= 12;
+            curOps.push(`0.78 0.82 0.88 RG 0.8 w ${marginX} ${y.toFixed(2)} m ${pageW - marginX} ${y.toFixed(2)} l S`);
+            y -= 14;
+        };
+
+        addVectorHeader(title);
+
+        const items = Array.isArray(rowsOrLines) ? rowsOrLines : [];
+        for (const entry of items) {
+            if (entry && entry.type === 'table_row' && Array.isArray(entry.cells)) {
+                const cols = entry.cells.length || 1;
+                const usableW = pageW - marginX * 2;
+                const colW = usableW / cols;
+                const wrappedCols = entry.cells.map(c => wrapPdfLine(c, Math.max(8, Math.floor(colW / 5.4))));
+                const maxLines = Math.max(...wrappedCols.map(arr => arr.length), 1);
+                const rowH = maxLines * 12 + 6;
+                ensureSpace(rowH);
+
+                if (entry.isHeader) {
+                    curOps.push(`0.92 0.98 0.96 rg ${marginX} ${(y - rowH + 3).toFixed(2)} ${usableW.toFixed(2)} ${rowH.toFixed(2)} re f`);
+                }
+                curOps.push(`0.72 0.77 0.84 RG 0.6 w`);
+                for (let c = 0; c < cols; c++) {
+                    const cx = marginX + c * colW;
+                    curOps.push(`${cx.toFixed(2)} ${(y - rowH + 3).toFixed(2)} ${colW.toFixed(2)} ${rowH.toFixed(2)} re S`);
+                    const fontTag = entry.isHeader ? '/F2 8 Tf 0.04 0.37 0.33 rg' : '/F1 8.5 Tf 0.06 0.09 0.16 rg';
+                    wrappedCols[c].forEach((lineTxt, li) => {
+                        const ty = y - 8 - li * 12;
+                        curOps.push(`BT ${fontTag} 1 0 0 1 ${(cx + 4).toFixed(2)} ${ty.toFixed(2)} Tm (${lineTxt}) Tj ET`);
+                    });
+                }
+                y -= rowH;
+            } else {
+                const rawText = typeof entry === 'string' ? entry : (entry && entry.text) || '';
+                const wrapped = wrapPdfLine(rawText, 92);
+                for (const wl of wrapped) {
+                    ensureSpace(14);
+                    const isBold = !!(entry && entry.bold);
+                    const fSize = (entry && entry.size) || 9.5;
+                    const fontCmd = isBold ? `/F2 ${fSize} Tf 0.06 0.09 0.16 rg` : `/F1 ${fSize} Tf 0.15 0.20 0.28 rg`;
+                    curOps.push(`BT ${fontCmd} 1 0 0 1 ${marginX} ${y.toFixed(2)} Tm (${wl}) Tj ET`);
+                    y -= (fSize + 4.5);
+                }
+            }
+        }
+
+        if (curOps.length === 0) pages.push([]);
+        else pages.push(curOps);
+
+        const objects = [];
+        const addObj = (body) => { objects.push(body); return objects.length; };
+        const catalogId = addObj('');
+        const pagesId = addObj('');
+        const fontRegId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+        const fontBoldId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+
+        const pageIds = [];
+        for (const ops of pages) {
+            const stream = ops.join('
+') + '
+';
+            const contentId = addObj(`<< /Length ${stream.length} >>
+stream
+${stream}endstream`);
+            const pageId = addObj(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /Font << /F1 ${fontRegId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+            pageIds.push(pageId);
+        }
+
+        objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+        objects[pagesId - 1] = `<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
+
+        let pdf = '%PDF-1.4
+';
+        const offsets = [0];
+        for (let i = 0; i < objects.length; i++) {
+            offsets.push(pdf.length);
+            pdf += `${i + 1} 0 obj
+${objects[i]}
+endobj
+`;
+        }
+        const xrefPos = pdf.length;
+        pdf += `xref
+0 ${objects.length + 1}
+0000000000 65535 f 
+`;
+        for (let i = 1; i <= objects.length; i++) {
+            pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n 
+';
+        }
+        pdf += `trailer
+<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>
+startxref
+${xrefPos}
+%%EOF`;
+
+        const bytes = new Uint8Array(pdf.length);
+        for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xff;
+        return new Blob([bytes], { type: 'application/pdf' });
+    }
+
+    function extractStructuredPdfContent(htmlStr, fallbackTitle) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = htmlStr || '';
+        const rows = [];
+        let title = fallbackTitle || 'MaSuFa Poultry Farm Report';
+
+        const headingEl = tmp.querySelector('h1, h2, h3, div[style*="font-size:15"]');
+        if (headingEl && headingEl.textContent.trim()) {
+            title = headingEl.textContent.trim();
+        }
+
+        const tables = tmp.querySelectorAll('table');
+        if (tables.length > 0) {
+            const firstText = (tmp.textContent || '').split('
+').map(s => s.trim()).filter(Boolean)[0];
+            if (firstText) rows.push({ text: firstText, bold: true, size: 10.5 });
+
+            tables.forEach(tbl => {
+                const trList = tbl.querySelectorAll('tr');
+                trList.forEach((tr, rIdx) => {
+                    const cells = Array.from(tr.querySelectorAll('th, td')).map(td => (td.innerText || td.textContent || '').replace(/\s+/g, ' ').trim());
+                    if (cells.length) {
+                        rows.push({
+                            type: 'table_row',
+                            isHeader: rIdx === 0 && tr.querySelectorAll('th').length > 0,
+                            cells
+                        });
+                    }
+                });
+            });
+        } else {
+            const lines = (tmp.innerText || tmp.textContent || '').replace(/
+/g, '').split('
+').map(s => s.trim()).filter(Boolean);
+            if (lines.length) title = lines[0];
+            lines.slice(1).forEach(ln => rows.push({ text: ln, bold: false, size: 9.5 }));
+        }
+        return { title, rows };
+    }
+
+    function openVectorPdfInApp(blob, fileName, title) {
+        const fallbackDownload = () => {
+            try {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 6000);
+                if (typeof showToast === 'function') showToast('PDF DOWNLOADED: ' + fileName);
+            } catch (e) {}
+        };
+
+        if (!window.cordova || !window.resolveLocalFileSystemURL) {
+            fallbackDownload();
+            return;
+        }
+        const dirUrl = (window.cordova.file && (window.cordova.file.externalCacheDirectory || window.cordova.file.cacheDirectory || window.cordova.file.externalDataDirectory)) || null;
+        if (!dirUrl) {
+            fallbackDownload();
+            return;
+        }
+
+        window.resolveLocalFileSystemURL(dirUrl, (dirEntry) => {
+            dirEntry.getFile(fileName, { create: true, exclusive: false }, (fileEntry) => {
+                fileEntry.createWriter((writer) => {
+                    writer.onwriteend = () => {
+                        const nativeUrl = fileEntry.toURL();
+                        if (window.cordova.plugins && window.cordova.plugins.fileOpener2) {
+                            window.cordova.plugins.fileOpener2.open(nativeUrl, 'application/pdf', {
+                                error: () => {
+                                    if (window.plugins && window.plugins.socialsharing && window.plugins.socialsharing.share) {
+                                        window.plugins.socialsharing.share(title, title, nativeUrl, null);
+                                    } else {
+                                        fallbackDownload();
+                                    }
+                                }
+                            });
+                        } else if (window.plugins && window.plugins.socialsharing && window.plugins.socialsharing.share) {
+                            window.plugins.socialsharing.share(title, title, nativeUrl, null);
+                        } else {
+                            fallbackDownload();
+                        }
+                        if (typeof showToast === 'function') showToast('PDF OPENED: ' + fileName);
+                    };
+                    writer.onerror = fallbackDownload;
+                    writer.write(blob);
+                }, fallbackDownload);
+            }, fallbackDownload);
+        }, fallbackDownload);
+    }
+
+    window.generateAndOpenRealPdfFromHtml = function (htmlStr, baseName) {
+        const { title, rows } = extractStructuredPdfContent(htmlStr, baseName || 'MaSuFa_Report');
+        const blob = buildVectorTextPdfBlob(title, rows);
+        const safeName = String(baseName || 'MaSuFa_Report').replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
+        openVectorPdfInApp(blob, safeName, title);
+    };
+
+    const origTrigger = window.triggerSingleA4Print;
+    window.triggerSingleA4Print = function (reportHTML) {
+        try {
+            window.generateAndOpenRealPdfFromHtml(reportHTML, 'MaSuFa_A4_Report');
+        } catch (e) {
+            if (typeof origTrigger === 'function') origTrigger(reportHTML);
+        }
+    };
+
+    const origDownloadShare = window.downloadOrShareA4ReportPdf;
+    window.downloadOrShareA4ReportPdf = function () {
+        const preview = document.getElementById('a4-report-preview-body');
+        const sheet = document.getElementById('a4-printable-sheet');
+        const html = (sheet && sheet.innerHTML && sheet.innerHTML.trim()) || (preview && preview.innerHTML) || '';
+        if (html) {
+            window.generateAndOpenRealPdfFromHtml(html, 'MaSuFa_Report');
+            return;
+        }
+        if (typeof origDownloadShare === 'function') return origDownloadShare();
+    };
+
+    // 2. Safe Back Button (never exits app directly) + Edge Swipe-Back Gesture
+    function closeAnyOpenModalBeforeBack() {
+        const modals = [
+            ['a4-report-modal', () => typeof closeA4ReportModal === 'function' && closeA4ReportModal()],
+            ['sale-action-modal', () => typeof closeSaleActionSheet === 'function' && closeSaleActionSheet()],
+            ['batch-action-modal', () => typeof closeBatchActionModal === 'function' && closeBatchActionModal()],
+            ['feedlog-action-modal', () => typeof closeFeedLogActionModal === 'function' && closeFeedLogActionModal()],
+            ['supplier-payment-popup-modal', () => typeof closeSupplierPaymentPopup === 'function' && closeSupplierPaymentPopup()],
+            ['ledger-payment-popup-modal', () => typeof closeCustomerLedgerPaymentPopup === 'function' && closeCustomerLedgerPaymentPopup()],
+            ['fab-context-modal', () => typeof closeFabContextModal === 'function' && closeFabContextModal()],
+            ['entry-confirm-modal', () => typeof closeConfirmModal === 'function' && closeConfirmModal()]
+        ];
+        for (const [id, fn] of modals) {
+            const el = document.getElementById(id);
+            if (el && !el.classList.contains('hidden')) {
+                fn();
+                return true;
+            }
+        }
+        const drawer = document.getElementById('left-drawer-sidebar');
+        if (drawer && drawer.style.transform === 'translateX(0px)') {
+            if (typeof closeLeftDrawer === 'function') closeLeftDrawer();
+            return true;
+        }
+        return false;
+    }
+
+    function handleSafeBackNavigation() {
+        if (closeAnyOpenModalBeforeBack()) return;
+        if (typeof currentPage !== 'undefined' && currentPage !== 'dashboard') {
+            if (typeof goBack === 'function') {
+                goBack();
+            } else if (typeof navigateTo === 'function') {
+                navigateTo('dashboard', true);
+            }
+        } else {
+            // Stay on dashboard instead of exiting app immediately
+            try { window.history.pushState({ page: 'dashboard' }, '', '#home'); } catch (e) {}
+            if (typeof showToast === 'function') showToast('YOU ARE ON HOME');
+        }
+    }
+
+    document.addEventListener('deviceready', () => {
+        document.addEventListener('backbutton', (e) => {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            handleSafeBackNavigation();
+        }, false);
+    }, false);
+
+    window.addEventListener('popstate', () => {
+        handleSafeBackNavigation();
+    });
+
+    // Edge swipe-back gesture on screen (left-to-right swipe from edge)
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let trackingEdgeSwipe = false;
+
+    document.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) {
+            trackingEdgeSwipe = false;
+            return;
+        }
+        const t = e.touches[0];
+        if (t.clientX <= 28) {
+            touchStartX = t.clientX;
+            touchStartY = t.clientY;
+            trackingEdgeSwipe = true;
+        } else {
+            trackingEdgeSwipe = false;
+        }
+    }, { passive: true });
+
+    document.addEventListener('touchend', (e) => {
+        if (!trackingEdgeSwipe || !e.changedTouches || !e.changedTouches.length) return;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - touchStartX;
+        const dy = Math.abs(t.clientY - touchStartY);
+        trackingEdgeSwipe = false;
+        if (dx > 75 && dy < 65) {
+            handleSafeBackNavigation();
+        }
+    }, { passive: true });
+})();
+</script>
+
+
+<script>
+// ==================== STARTUP RUNTIME PERMISSIONS (CAMERA, LOCATION, STORAGE) ====================
+(function () {
+    function requestStartupPermissions() {
+        try {
+            const perms = window.cordova && window.cordova.plugins && window.cordova.plugins.permissions;
+            if (!perms) return;
+
+            const list = [
+                perms.CAMERA,
+                perms.ACCESS_FINE_LOCATION,
+                perms.ACCESS_COARSE_LOCATION,
+                perms.READ_MEDIA_IMAGES,
+                perms.READ_EXTERNAL_STORAGE,
+                perms.WRITE_EXTERNAL_STORAGE
+            ].filter(Boolean);
+
+            if (!list.length) return;
+
+            perms.requestPermissions(
+                list,
+                function () {},
+                function () {}
+            );
+        } catch (e) {}
+    }
+
+    document.addEventListener('deviceready', function () {
+        setTimeout(requestStartupPermissions, 350);
+    }, false);
+})();
+</script>
+
 </body>
 </html>
