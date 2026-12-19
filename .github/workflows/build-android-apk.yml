@@ -28,36 +28,16 @@ jobs:
       - name: Install Cordova CLI
         run: npm install -g cordova
 
-      - name: Prepare Cordova project and Android platform
+      - name: Prepare Cordova project and copy web/icon files
         run: |
           if [ -f "config.xml" ]; then
-            mkdir -p www
-            if [ ! -d "platforms/android" ]; then
-              cordova platform add android --no-telemetry
-            fi
+            TARGET_DIR="."
+            mkdir -p "$TARGET_DIR/www"
           else
             cordova create cordova-app com.masufa.poultryerp "MaSuFa Poultry Farm"
-            cd cordova-app
-            cordova platform add android --no-telemetry
-          fi
-
-      - name: Add Cordova plugins for sharing and file access
-        run: |
-          WORK_DIR="."
-          if [ -d "cordova-app" ]; then
-            WORK_DIR="cordova-app"
-          fi
-          cd "$WORK_DIR"
-          cordova plugin add cordova-plugin-x-socialsharing --no-telemetry || true
-          cordova plugin add cordova-plugin-file --no-telemetry || true
-
-      - name: Copy HTML app into Cordova www directory
-        run: |
-          TARGET_DIR="."
-          if [ -d "cordova-app/www" ]; then
             TARGET_DIR="cordova-app"
           fi
-          mkdir -p "$TARGET_DIR/www"
+
           rm -rf "$TARGET_DIR/www"/*
           if [ -f "MaSuFa_Poultry_Farm_ERP_GitHub_Ready.html" ]; then
             cp "MaSuFa_Poultry_Farm_ERP_GitHub_Ready.html" "$TARGET_DIR/www/index.html"
@@ -68,11 +48,34 @@ jobs:
             exit 1
           fi
 
+          # Copy res/icon folder into cordova-app if a new project was created
+          if [ "$TARGET_DIR" = "cordova-app" ] && [ -d "res" ]; then
+            cp -r res "$TARGET_DIR/"
+          fi
+
+      - name: Add Android platform and Cordova plugins
+        run: |
+          WORK_DIR="."
+          if [ -d "cordova-app" ]; then
+            WORK_DIR="cordova-app"
+          fi
+          cd "$WORK_DIR"
+
+          if [ ! -d "platforms/android" ]; then
+            cordova platform add android --no-telemetry
+          fi
+
+          cordova plugin add cordova-plugin-device --no-telemetry || true
+          cordova plugin add cordova-plugin-x-socialsharing --no-telemetry || true
+          cordova plugin add cordova-plugin-file --no-telemetry || true
+
       - name: Build Android APK
         run: |
+          WORK_DIR="."
           if [ -d "cordova-app" ]; then
-            cd cordova-app
+            WORK_DIR="cordova-app"
           fi
+          cd "$WORK_DIR"
           cordova prepare android --no-telemetry
           cordova build android --debug --no-telemetry
 
