@@ -48,7 +48,6 @@ jobs:
             exit 1
           fi
 
-          # Copy icon.png into project root and www so both Cordova icon & splash screen find it
           if [ -f "icon.png" ]; then
             cp "icon.png" "$TARGET_DIR/www/icon.png"
             if [ "$TARGET_DIR" != "." ]; then
