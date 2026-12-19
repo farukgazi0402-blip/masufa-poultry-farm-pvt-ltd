@@ -24,6 +24,22 @@
             -webkit-tap-highlight-color: transparent;
         }
 
+        html, body {
+            overscroll-behavior: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        #firebase-auth-screen {
+            position: fixed;
+            inset: 0;
+            height: 100dvh;
+            width: 100%;
+            overflow: hidden;
+            overscroll-behavior: none;
+            touch-action: none;
+        }
+
         body {
             font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             background: 
@@ -338,10 +354,10 @@
         .auth-loading-spinner { display:inline-block; width:18px; height:18px; border:3px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:authButtonSpin .7s linear infinite; vertical-align:middle; }
     </style>
 </head>
-<body class="pb-28">
+<body class="pb-0">
 
     <!-- Firebase Authentication Gate: configure firebaseConfig in the module below -->
-    <section id="firebase-auth-screen" class="min-h-screen flex items-center justify-center p-4">
+    <section id="firebase-auth-screen" class="fixed inset-0 h-[100dvh] w-full flex items-center justify-center p-4 overflow-hidden overscroll-none touch-none">
       <div class="w-full max-w-md rounded-3xl border border-slate-200 bg-white/95 p-6 shadow-xl">
         <div class="mb-5 text-center">
           <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-100 text-2xl">🔐</div>
@@ -456,7 +472,7 @@
     </div>
 
     <!-- ==================== MAIN CONTAINER ==================== -->
-    <main class="max-w-5xl mx-auto px-[4px] pt-[4px] pb-24">
+    <main class="max-w-5xl mx-auto px-[4px] pt-[4px] pb-16">
 
         <!-- ==================== PAGE 1: DASHBOARD (HOME) ==================== -->
         <section id="page-dashboard" class="app-page space-y-[4px] page-animate">
@@ -1436,8 +1452,11 @@
                     <input type="number" step="0.01" id="inp-batch-rate" required min="0" placeholder="38" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
                 </div>
                 <div>
-                    <label class="block text-[11px] font-extrabold text-slate-700 uppercase mb-0.5">HATCHERY / SUPPLIER</label>
-                    <input type="text" id="inp-batch-supplier" placeholder="e.g. VENKYS HATCHERY" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
+                    <div class="flex items-center justify-between mb-0.5">
+                        <label class="block text-[11px] font-extrabold text-slate-700 uppercase">HATCHERY / SUPPLIER *</label>
+                        <button type="button" onclick="navigateTo('form-supplier')" class="text-[10px] font-extrabold text-teal-800 uppercase underline">+ ADD NEW SUPPLIER</button>
+                    </div>
+                    <select id="inp-batch-supplier" required class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold uppercase"></select>
                 </div>
                 <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-100 to-teal-100 text-emerald-950 border border-emerald-300 text-sm font-extrabold uppercase tracking-wider shadow-sm">
                     CREATE & SAVE BATCH
@@ -1871,7 +1890,7 @@
                 <button type="button" onclick="openBatchEditForm()" class="py-2.5 px-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-extrabold uppercase">
                     ✏️ EDIT BATCH
                 </button>
-                <button type="button" onclick="deleteActiveBatchFromModal()" class="py-2.5 px-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold uppercase">
+                <button type="button" id="batch-modal-delete-btn" onclick="deleteActiveBatchFromModal()" class="py-2.5 px-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold uppercase">
                     🗑️ DELETE BATCH
                 </button>
             </div>
@@ -2965,6 +2984,36 @@
         }
 
         // ==================== FULL-PAGE NAVIGATION ====================
+        
+        function syncPageScrollBounceLock() {
+            try {
+                const authEl = document.getElementById('firebase-auth-screen');
+                const shellEl = document.getElementById('app-shell');
+                const authVisible = authEl && !authEl.classList.contains('hidden') && (!shellEl || shellEl.classList.contains('hidden'));
+                if (authVisible) {
+                    document.documentElement.style.overscrollBehavior = 'none';
+                    document.body.style.overscrollBehavior = 'none';
+                    document.body.style.overflowY = 'hidden';
+                    return;
+                }
+                const activePage = document.querySelector('.app-page:not(.hidden)');
+                const docH = document.documentElement.scrollHeight;
+                const winH = window.innerHeight || document.documentElement.clientHeight || 0;
+                const pageH = activePage ? activePage.scrollHeight : docH;
+                const needsScroll = (docH > winH + 4) || (pageH > winH - 96);
+                if (needsScroll) {
+                    document.documentElement.style.overscrollBehavior = 'auto';
+                    document.body.style.overscrollBehavior = 'auto';
+                    document.body.style.overflowY = 'auto';
+                } else {
+                    document.documentElement.style.overscrollBehavior = 'none';
+                    document.body.style.overscrollBehavior = 'none';
+                    document.body.style.overflowY = 'clip';
+                }
+            } catch (e) {}
+        }
+        window.addEventListener('resize', syncPageScrollBounceLock);
+
         function navigateTo(pageId, isGoingBack = false) {
             if (currentPage !== pageId) {
                 previousPage = currentPage;
@@ -2996,6 +3045,7 @@
             if (pageId === 'form-batch') {
                 selectShedOption('');
                 updateAutoBatchPreview();
+                populateSupplierDropdowns();
             }
 
             if (pageId === 'form-sale') {
@@ -3106,6 +3156,7 @@
             window.scrollTo({ top: 0, behavior: 'smooth' });
             applyDateBoundsForContext();
             renderAll();
+            setTimeout(syncPageScrollBounceLock, 60);
         }
 
         function goBack() {
@@ -3938,7 +3989,7 @@ function renderBatchDetailsPage() {
             _confirmCallback = null;
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', () => { syncPageScrollBounceLock();
             const cancelBtn = document.getElementById('confirm-modal-cancel-btn');
             const yesBtn = document.getElementById('confirm-modal-yes-btn');
             if (cancelBtn) cancelBtn.addEventListener('click', closeConfirmModal);
@@ -3985,12 +4036,16 @@ function renderBatchDetailsPage() {
                         billedChicks: billedChicksCount,
                         extraChicks: extraChicksCount,
                         chickRate: rateVal,
-                        supplier: document.getElementById('inp-batch-supplier').value.trim().toUpperCase(),
+                        supplier: (document.getElementById('inp-batch-supplier').value || '').trim().toUpperCase(),
                         status: 'ACTIVE'
                     };
+                    if (newBatch.supplier) {
+                        findOrCreateSupplierByName(newBatch.supplier);
+                    }
                     appData.batches.unshift(newBatch);
                     saveData();
                     e.target.reset();
+                    populateSupplierDropdowns();
                     showToast(`${generatedName} CREATED`);
                     navigateTo('batches');
                 }
@@ -4401,8 +4456,22 @@ function renderBatchDetailsPage() {
             const batch = appData.batches.find(b => b.id === batchId);
             if (!batch || batch.status === 'CLOSED') return;
             _activeBatchModalId = batchId;
+            const m = getBatchMetrics(batch);
+            const actionsView = document.getElementById('batch-modal-actions-view');
+            const deleteBtn = document.getElementById('batch-modal-delete-btn');
             document.getElementById('batch-modal-title').textContent = batch.name;
-            document.getElementById('batch-modal-actions-view').classList.remove('hidden');
+            if (deleteBtn && actionsView) {
+                if (m.liveBirds > 0) {
+                    deleteBtn.classList.add('hidden');
+                    actionsView.classList.remove('grid-cols-2');
+                    actionsView.classList.add('grid-cols-1');
+                } else {
+                    deleteBtn.classList.remove('hidden');
+                    actionsView.classList.remove('grid-cols-1');
+                    actionsView.classList.add('grid-cols-2');
+                }
+            }
+            actionsView.classList.remove('hidden');
             document.getElementById('batch-modal-edit-form').classList.add('hidden');
             document.getElementById('batch-action-modal').classList.remove('hidden');
         }
@@ -4473,6 +4542,13 @@ function renderBatchDetailsPage() {
             if (!_activeBatchModalId) return;
             const idToDel = _activeBatchModalId;
             const targetBatch = appData.batches.find(b => b.id === idToDel);
+            if (targetBatch) {
+                const m = getBatchMetrics(targetBatch);
+                if (m.liveBirds > 0) {
+                    showToast(`CANNOT DELETE: ${m.liveBirds} LIVE BIRDS LEFT`);
+                    return;
+                }
+            }
             const label = targetBatch ? targetBatch.name : 'BATCH';
             closeBatchActionModal();
             askConfirmation(
@@ -5311,6 +5387,22 @@ function renderBatchDetailsPage() {
                     expSupSel.value = prevExpSup;
                 } else {
                     expSupSel.value = 'CASH PURCHASE';
+                }
+            }
+
+            const batchSupSel = document.getElementById('inp-batch-supplier');
+            if (batchSupSel) {
+                const prevBatchSup = batchSupSel.value;
+                const filteredBatchSupNames = names.filter(n => n !== 'CASH PURCHASE');
+                if (filteredBatchSupNames.length === 0) {
+                    batchSupSel.innerHTML = `<option value="">NO SUPPLIER ADDED (TAP + ADD NEW SUPPLIER)</option>`;
+                } else {
+                    batchSupSel.innerHTML = filteredBatchSupNames.map(n => `<option value="${n}">${n}</option>`).join('');
+                    if (prevBatchSup && [...batchSupSel.options].some(o => o.value === prevBatchSup)) {
+                        batchSupSel.value = prevBatchSup;
+                    } else {
+                        batchSupSel.value = filteredBatchSupNames[0];
+                    }
                 }
             }
 
