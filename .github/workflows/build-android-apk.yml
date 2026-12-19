@@ -75,6 +75,9 @@ jobs:
           cordova plugin add cordova-plugin-device --no-telemetry || true
           cordova plugin add cordova-plugin-x-socialsharing --no-telemetry || true
           cordova plugin add cordova-plugin-file --no-telemetry || true
+          cordova plugin add cordova-plugin-file-opener2 --no-telemetry || true
+          cordova plugin add cordova-plugin-camera --no-telemetry || true
+          cordova plugin add cordova-plugin-geolocation --no-telemetry || true
 
       - name: Build Android APK
         run: |
