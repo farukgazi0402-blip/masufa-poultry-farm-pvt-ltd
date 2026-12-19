@@ -48,7 +48,14 @@ jobs:
             exit 1
           fi
 
-          # Copy res/icon folder into cordova-app if a new project was created
+          # Copy icon.png into project root and www so both Cordova icon & splash screen find it
+          if [ -f "icon.png" ]; then
+            cp "icon.png" "$TARGET_DIR/www/icon.png"
+            if [ "$TARGET_DIR" != "." ]; then
+              cp "icon.png" "$TARGET_DIR/icon.png"
+            fi
+          fi
+
           if [ "$TARGET_DIR" = "cordova-app" ] && [ -d "res" ]; then
             cp -r res "$TARGET_DIR/"
           fi
