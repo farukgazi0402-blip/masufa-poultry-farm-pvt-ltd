@@ -25,6 +25,18 @@
         <preference name="AndroidPersistentFileLocation" value="Compatibility" />
         <preference name="AllowInlineMediaPlayback" value="true" />
         <preference name="MixedContentMode" value="0" />
+
+        <!-- App Launcher Icon -->
+        <icon src="icon.png" />
+
+        <!-- 2-Second Splash Screen using your icon.png -->
+        <preference name="AndroidWindowSplashScreenAnimatedIcon" value="icon.png" />
+        <preference name="AndroidWindowSplashScreenBackground" value="#FAF9F6" />
+        <preference name="SplashScreenDelay" value="2000" />
+        <preference name="AutoHideSplashScreen" value="true" />
+        <preference name="FadeSplashScreen" value="true" />
+        <preference name="FadeSplashScreenDuration" value="300" />
+
         <config-file mode="merge" parent="/*" target="AndroidManifest.xml">
             <uses-permission android:name="android.permission.INTERNET" />
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
