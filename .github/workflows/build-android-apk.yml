@@ -55,10 +55,6 @@ jobs:
             fi
           fi
 
-          if [ "$TARGET_DIR" = "cordova-app" ] && [ -d "res" ]; then
-            cp -r res "$TARGET_DIR/"
-          fi
-
       - name: Add Android platform and Cordova plugins
         run: |
           WORK_DIR="."
@@ -68,15 +64,13 @@ jobs:
           cd "$WORK_DIR"
 
           if [ ! -d "platforms/android" ]; then
-            cordova platform add android --no-telemetry
+            cordova platform add android@13.0.0 --no-telemetry
           fi
 
-          cordova plugin add cordova-plugin-device --no-telemetry || true
-          cordova plugin add cordova-plugin-x-socialsharing --no-telemetry || true
-          cordova plugin add cordova-plugin-file --no-telemetry || true
-          cordova plugin add cordova-plugin-file-opener2 --no-telemetry || true
-          cordova plugin add cordova-plugin-camera --no-telemetry || true
-          cordova plugin add cordova-plugin-geolocation --no-telemetry || true
+          cordova plugin add cordova-plugin-file@8.1.3 --no-telemetry || true
+          cordova plugin add cordova-plugin-file-opener2@4.0.0 --no-telemetry || true
+          cordova plugin add cordova-plugin-x-socialsharing@6.0.4 --no-telemetry || true
+          cordova plugin add cordova-plugin-android-permissions --no-telemetry || true
 
       - name: Build Android APK
         run: |
