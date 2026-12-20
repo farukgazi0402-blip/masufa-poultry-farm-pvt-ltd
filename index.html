@@ -11400,5 +11400,263 @@ window.addEventListener('storage', (ev) => {
 })();
 </script>
 
+
+<script>
+// ==================== DATE-WISE SORTING + TRUE .TXT BACKUP + VECTOR PDF FOR SUPPLIERS ====================
+(function () {
+  // 1. Strict Date-Wise Sorting Helper (newest date first, tie-break by id/time descending)
+  function getIsoKey(item) {
+    if (!item || typeof item !== "object") return "0000-00-00";
+    var d = String(item.date || item.closedDate || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    var m = d.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (m) return m[3] + "-" + m[2] + "-" + m[1];
+    return d || "0000-00-00";
+  }
+
+  function sortArrayDateWiseDesc(arr) {
+    if (!Array.isArray(arr)) return arr;
+    arr.sort(function (a, b) {
+      var da = getIsoKey(a), db = getIsoKey(b);
+      if (da !== db) return db.localeCompare(da);
+      var ta = String((a && a.id) || "");
+      var tb = String((b && b.id) || "");
+      return tb.localeCompare(ta);
+    });
+    return arr;
+  }
+
+  function sortAllTransactionsDateWise() {
+    if (!window.appData || typeof appData !== "object") return;
+    [
+      "sales", "customerPayments", "supplierPayments", "batches",
+      "mortalities", "feedPurchases", "feedAllocations", "feedConsumption", "expenses"
+    ].forEach(function (key) {
+      if (Array.isArray(appData[key])) {
+        sortArrayDateWiseDesc(appData[key]);
+      }
+    });
+  }
+
+  // Hook saveData so every save keeps all transactions strictly date-wise regardless of entry order
+  if (typeof window.saveData === "function" && !window._dateSortHooked) {
+    window._dateSortHooked = true;
+    var _origSaveData = window.saveData;
+    window.saveData = function () {
+      try { sortAllTransactionsDateWise(); } catch (e) {}
+      return _origSaveData.apply(this, arguments);
+    };
+  }
+
+  // Hook renderAll so even after cloud sync or import, everything displays strictly date-wise
+  if (typeof window.renderAll === "function" && !window._dateSortRenderHooked) {
+    window._dateSortRenderHooked = true;
+    var _origRenderAll = window.renderAll;
+    window.renderAll = function () {
+      try { sortAllTransactionsDateWise(); } catch (e) {}
+      return _origRenderAll.apply(this, arguments);
+    };
+  }
+
+  // Run immediately on load
+  sortAllTransactionsDateWise();
+
+  // 2. TRUE .TXT FILE BACKUP EXPORT (Always saves as clean .txt with text/plain MIME)
+  var BACKUP_HEADER = "MASUFA_POULTRY_TEXT_BACKUP_V1::";
+
+  function todayStr() {
+    if (typeof getTodayISO === "function") return getTodayISO();
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  window.exportTextBackup = function () {
+    try { sortAllTransactionsDateWise(); } catch (e) {}
+    var snap = (typeof window.getErpDataSnapshot === "function")
+      ? window.getErpDataSnapshot()
+      : (window.appData || {});
+    if (!snap || typeof snap !== "object") snap = {};
+    snap.settings = {
+      farmName: "MASUFA POULTRY FARM PVT. LTD.",
+      phone: "9123360970/8013011282"
+    };
+    var txtContent = BACKUP_HEADER + JSON.stringify(snap, null, 2);
+    var fileName = "MaSuFa_Poultry_Backup_" + todayStr() + ".txt";
+    var blob = new Blob([txtContent], { type: "text/plain;charset=utf-8" });
+
+    function browserDownloadTxt() {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.setAttribute("download", fileName);
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        if (a.parentNode) a.parentNode.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 6000);
+      if (typeof showToast === "function") showToast("TXT BACKUP DOWNLOADED: " + fileName);
+    }
+
+    if (window.cordova && cordova.file && window.resolveLocalFileSystemURL) {
+      var dirs = [];
+      if (cordova.file.externalRootDirectory) dirs.push(cordova.file.externalRootDirectory + "Download/");
+      if (cordova.file.externalDataDirectory) dirs.push(cordova.file.externalDataDirectory);
+      if (cordova.file.dataDirectory) dirs.push(cordova.file.dataDirectory);
+      var idx = 0;
+      function tryDir() {
+        if (idx >= dirs.length) {
+          browserDownloadTxt();
+          return;
+        }
+        var dirUrl = dirs[idx++];
+        window.resolveLocalFileSystemURL(dirUrl, function (dirEntry) {
+          dirEntry.getFile(fileName, { create: true, exclusive: false }, function (fileEntry) {
+            fileEntry.createWriter(function (writer) {
+              writer.onwriteend = function () {
+                if (typeof showToast === "function") showToast("TXT BACKUP SAVED: " + fileName);
+                try {
+                  var fObj = new File([blob], fileName, { type: "text/plain" });
+                  if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [fObj] }))) {
+                    navigator.share({ files: [fObj], title: fileName }).catch(function () {});
+                  }
+                } catch (e) {}
+              };
+              writer.onerror = tryDir;
+              writer.write(blob);
+            }, tryDir);
+          }, tryDir);
+        }, tryDir);
+      }
+      tryDir();
+      return;
+    }
+
+    browserDownloadTxt();
+  };
+
+  // 3. Vector A4 PDF for Feed & Chicks Suppliers (never blurs on zoom)
+  function escPdf(s) {
+    return String(s == null ? "" : s)
+      .replace(/₹/g, "Rs. ").replace(/•/g, " - ").replace(/→/g, " -> ").replace(/[–—]/g, "-")
+      .replace(/[^ -~]/g, " ").replace(/\s+/g, " ").trim()
+      .replace(/\/g, "\\").replace(/\(/g, "\(").replace(/\)/g, "\)");
+  }
+
+  function buildSupplierVectorPdf(title, subtitle, headers, rows, totalText) {
+    var pageW = 595.28, pageH = 841.89, mx = 28, my = 28, innerW = pageW - mx * 2;
+    var cols = headers.length || 1;
+    var colW = innerW / cols;
+    var y = my;
+    var ops = [];
+
+    function rect(x, ty, w, h, fill, stroke, sw) {
+      ops.push("q");
+      if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
+      if (stroke) {
+        ops.push((sw || 0.7) + " w");
+        ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG");
+      }
+      ops.push(x.toFixed(2) + " " + (pageH - (ty + h)).toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
+      if (fill && stroke) ops.push("B");
+      else if (fill) ops.push("f");
+      else if (stroke) ops.push("S");
+      ops.push("Q");
+    }
+
+    rect(mx, y, innerW, 54, [0.05, 0.36, 0.38], [0.05, 0.36, 0.38], 1);
+    rect(mx, y + 50, innerW, 4, [0.95, 0.65, 0.14], null, 0);
+    ops.push("BT /F2 13 Tf 1 1 1 rg " + (mx + 10) + " " + (pageH - (y + 22)) + " Td (" + escPdf(title) + ") Tj ET");
+    ops.push("BT /F1 8.5 Tf 0.96 0.98 1 rg " + (mx + 10) + " " + (pageH - (y + 40)) + " Td (" + escPdf(subtitle) + ") Tj ET");
+    y += 64;
+
+    rect(mx, y, innerW, 24, [0.87, 0.95, 0.99], [0.52, 0.64, 0.76], 0.8);
+    for (var c = 0; c < cols; c++) {
+      var cx = mx + c * colW;
+      if (c > 0) rect(cx, y, 0.6, 24, [0.52, 0.64, 0.76], null, 0);
+      ops.push("BT /F2 7.8 Tf 0.08 0.12 0.2 rg " + (cx + 5).toFixed(2) + " " + (pageH - (y + 16)).toFixed(2) + " Td (" + escPdf(headers[c]) + ") Tj ET");
+    }
+    y += 24;
+
+    for (var r = 0; r < rows.length; r++) {
+      var rh = 24;
+      if (r % 2 === 1) rect(mx, y, innerW, rh, [0.97, 0.98, 0.99], null, 0);
+      rect(mx, y, innerW, rh, null, [0.78, 0.83, 0.89], 0.6);
+      for (var c2 = 0; c2 < cols; c2++) {
+        var cx2 = mx + c2 * colW;
+        if (c2 > 0) rect(cx2, y, 0.6, rh, [0.78, 0.83, 0.89], null, 0);
+        ops.push("BT /F1 7.8 Tf 0.08 0.12 0.2 rg " + (cx2 + 5).toFixed(2) + " " + (pageH - (y + 16)).toFixed(2) + " Td (" + escPdf(rows[r][c2]) + ") Tj ET");
+      }
+      y += rh;
+    }
+
+    if (totalText) {
+      rect(mx, y + 8, innerW, 26, [0.92, 0.99, 0.96], [0.1, 0.6, 0.4], 0.9);
+      ops.push("BT /F2 9.5 Tf 0.02 0.42 0.25 rg " + (mx + 8).toFixed(2) + " " + (pageH - (y + 25)).toFixed(2) + " Td (" + escPdf(totalText) + ") Tj ET");
+    }
+
+    var stream = ops.join("\n") + "\n";
+    var objs = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageW + " " + pageH + "] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
+      "<< /Length " + stream.length + " >>\nstream\n" + stream + "endstream"
+    ];
+
+    var pdf = "%PDF-1.4\n", offsets = [0];
+    for (var i = 0; i < objs.length; i++) {
+      offsets.push(pdf.length);
+      pdf += (i + 1) + " 0 obj\n" + objs[i] + "\nendobj\n";
+    }
+    var xref = pdf.length;
+    pdf += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+    for (var j = 1; j <= objs.length; j++) {
+      pdf += String(offsets[j]).padStart(10, "0") + " 00000 n \n";
+    }
+    pdf += "trailer\n<< /Size " + (objs.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+
+    var bytes = new Uint8Array(pdf.length);
+    for (var k = 0; k < pdf.length; k++) bytes[k] = pdf.charCodeAt(k) & 0xff;
+    return new Blob([bytes], { type: "application/pdf" });
+  }
+
+  window.openSupplierSubReportPdf = function () {
+    var farmName = (window.appData && appData.settings && appData.settings.farmName) || "MaSuFa Poultry Farm Pvt. Ltd.";
+    var isPay = (window._supSubTab === "PAYMENT");
+    var rows = [], tot = 0;
+    if (isPay) {
+      (appData.supplierPayments || []).forEach(function (sp) {
+        var amt = Math.round(Number(sp.amount || 0));
+        tot += amt;
+        var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(sp.date) : sp.date;
+        rows.push([dt, sp.method || "UPI", sp.notes || "PAYMENT", "Rs. " + amt.toLocaleString("en-IN")]);
+      });
+      var b1 = buildSupplierVectorPdf(farmName, "SUPPLIER PAYMENT REPORT", ["DATE", "METHOD", "NOTES", "PAID"], rows, "TOTAL PAID: Rs. " + tot.toLocaleString("en-IN"));
+      var url1 = URL.createObjectURL(b1);
+      var a1 = document.createElement("a"); a1.href = url1; a1.download = "MaSuFa_Supplier_Payment_Report.pdf";
+      document.body.appendChild(a1); a1.click(); a1.remove();
+      setTimeout(function () { URL.revokeObjectURL(url1); }, 6000);
+      return;
+    }
+    var days = (typeof getFilteredSupplierDayRows === "function") ? getFilteredSupplierDayRows() : [];
+    days.forEach(function (d) {
+      var amt = Math.round((d.feedAmt || 0) + (d.chicksAmt || 0));
+      tot += amt;
+      var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(d.date) : d.date;
+      rows.push([dt, (d.feedBags || 0) + " Bags", (d.chicksCount || 0) + " Birds", "Rs. " + amt.toLocaleString("en-IN")]);
+    });
+    var b2 = buildSupplierVectorPdf(farmName, "DATE-WISE FEED & CHICKS REPORT", ["DATE", "FEED", "CHICKS", "AMOUNT"], rows, "TOTAL: Rs. " + tot.toLocaleString("en-IN"));
+    var url2 = URL.createObjectURL(b2);
+    var a2 = document.createElement("a"); a2.href = url2; a2.download = "MaSuFa_Supplier_Purchase_Report.pdf";
+    document.body.appendChild(a2); a2.click(); a2.remove();
+    setTimeout(function () { URL.revokeObjectURL(url2); }, 6000);
+  };
+})();
+</script>
+
 </body>
 </html>
