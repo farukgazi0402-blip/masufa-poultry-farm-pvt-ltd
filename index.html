@@ -8851,793 +8851,366 @@ window.addEventListener('storage', (ev) => {
 
 
 <script>
-// ==================== COPIED FROM index (6) (1).html & build.yml (2).txt PDF ENGINE ====================
+// ==================== MASUFA POULTRY FARM PVT. LTD. — OVERLAP-FREE A4 PDF ENGINE ====================
 (function () {
-  function formatDisplayDate(isoDate) {
-    if (!isoDate || !isoDate.includes("-")) return isoDate || "";
-    const parts = isoDate.split("-");
-    if (parts.length !== 3) return isoDate;
-    return `${parts[2]}-${parts[1]}-${parts[0]}`;
-  }
-  function getTodayIsoDate() {
-    return typeof getTodayISO === "function" ? getTodayISO() : new Date().toISOString().slice(0, 10);
-  }
-  function formatCurrentTimeWithSeconds(dateObj) {
-    const d = dateObj || new Date();
-    let h = d.getHours();
-    const ap = h >= 12 ? "PM" : "AM";
-    h = h % 12;
-    if (h === 0) h = 12;
-    return `${String(h).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}:${String(d.getSeconds()).padStart(2,"0")} ${ap}`;
-  }
-  function getEntryTimeDisplay(entry) {
-    return (entry && entry.timeDisplay) || formatCurrentTimeWithSeconds(new Date());
-  }
-  function formatCurrency(num) {
-    return typeof formatINR === "function" ? formatINR(num) : ("Rs. " + Math.round(Number(num) || 0));
-  }
-  function stripBillPrefixOnly(s) {
-    return String(s || "").replace(/^BILL-/i, "");
-  }
-  function escapeHtml(str) {
-    return String(str ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-  }
-  function showToast(msg) {
-    if (typeof window.showToast === "function" && window.showToast !== showToast) return window.showToast(msg);
+  var HELV_W = {
+    " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
+    "0":556,"1":556,"2":556,"3":556,"4":556,"5":556,"6":556,"7":556,"8":556,"9":556,":":278,";":278,"<":584,"=":584,">":584,"?":556,
+    "@":1015,"A":667,"B":667,"C":722,"D":722,"E":667,"F":611,"G":778,"H":722,"I":278,"J":500,"K":667,"L":556,"M":833,"N":722,"O":778,
+    "P":667,"Q":778,"R":722,"S":667,"T":611,"U":722,"V":667,"W":944,"X":667,"Y":667,"Z":611,"[":278,"\\":278,"]":278,"^":469,"_":556,
+    "`":333,"a":556,"b":556,"c":500,"d":556,"e":556,"f":278,"g":556,"h":556,"i":222,"j":222,"k":500,"l":222,"m":833,"n":556,"o":556,
+    "p":556,"q":556,"r":333,"s":500,"t":278,"u":556,"v":500,"w":722,"x":500,"y":500,"z":500,"{":334,"|":260,"}":334,"~":584
+  };
+
+  function safeAscii(raw) {
+    return String(raw == null ? "" : raw)
+      .replace(/\u20B9/g, "Rs. ")
+      .replace(/₹/g, "Rs. ")
+      .replace(/\u00B7/g, " - ")
+      .replace(/•/g, " - ")
+      .replace(/→/g, " -> ")
+      .replace(/[\u2013\u2014]/g, "-")
+      .replace(/[^\x20-\x7E]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
-  function escapePdfText(rawStr) {
-        return String(rawStr ?? "")
-          .replace(/\u20B9/g, "Rs. ")
-          .replace(/\u00B7/g, " - ")
-          .replace(/\u2013/g, "-")
-          .replace(/\u2014/g, "-")
-          .replace(/\u2022/g, "* ")
-          .replace(/[^\x20-\x7E]/g, " ")
-          .replace(/\\/g, "\\\\")
-          .replace(/\(/g, "\\(")
-          .replace(/\)/g, "\\)");
-      }
+  function pdfEscape(raw) {
+    return safeAscii(raw)
+      .replace(/\\/g, "\\\\")
+      .replace(/\(/g, "\\(")
+      .replace(/\)/g, "\\)");
+  }
 
-      // Accurate Type1 Helvetica / Helvetica-Bold character width table (in 1/1000 em units)
-      const HELV_WIDTHS = {
-        " ": 278, "!": 278, '"': 355, "#": 556, "$": 556, "%": 889, "&": 667, "'": 191,
-        "(": 333, ")": 333, "*": 389, "+": 584, ",": 278, "-": 333, ".": 278, "/": 278,
-        "0": 556, "1": 556, "2": 556, "3": 556, "4": 556, "5": 556, "6": 556, "7": 556,
-        "8": 556, "9": 556, ":": 278, ";": 278, "<": 584, "=": 584, ">": 584, "?": 556,
-        "@": 1015, "A": 667, "B": 667, "C": 722, "D": 722, "E": 667, "F": 611, "G": 778,
-        "H": 722, "I": 278, "J": 500, "K": 667, "L": 556, "M": 833, "N": 722, "O": 778,
-        "P": 667, "Q": 778, "R": 722, "S": 667, "T": 611, "U": 722, "V": 667, "W": 944,
-        "X": 667, "Y": 667, "Z": 611, "[": 278, "\\": 278, "]": 278, "^": 469, "_": 556,
-        "`": 333, "a": 556, "b": 556, "c": 500, "d": 556, "e": 556, "f": 278, "g": 556,
-        "h": 556, "i": 222, "j": 222, "k": 500, "l": 222, "m": 833, "n": 556, "o": 556,
-        "p": 556, "q": 556, "r": 333, "s": 500, "t": 278, "u": 556, "v": 500, "w": 722,
-        "x": 500, "y": 500, "z": 500, "{": 334, "|": 260, "}": 334, "~": 584
-      };
+  function textWidth(str, size, bold) {
+    var s = safeAscii(str);
+    var u = 0;
+    for (var i = 0; i < s.length; i++) u += (HELV_W[s[i]] || 560);
+    return (u / 1000) * size * (bold ? 1.07 : 1.01);
+  }
 
-      function normalizePlainPdfStr(rawStr) {
-        return String(rawStr ?? "")
-          .replace(/\u20B9/g, "Rs. ")
-          .replace(/\u00B7/g, " - ")
-          .replace(/\u2013/g, "-")
-          .replace(/\u2014/g, "-")
-          .replace(/\u2022/g, "* ")
-          .replace(/[^\x20-\x7E]/g, " ");
-      }
-
-      function estimateAsciiTextWidth(str, fontSize, isBold) {
-        const clean = normalizePlainPdfStr(str);
-        let units = 0;
-        for (let i = 0; i < clean.length; i++) {
-          units += HELV_WIDTHS[clean[i]] || 560;
-        }
-        const boldFactor = isBold ? 1.07 : 1.01;
-        return (units / 1000) * fontSize * boldFactor;
-      }
-
-      function wrapVectorPdfLines(text, fontSize, maxWidth, isBold) {
-        const clean = String(text ?? "").replace(/\s+/g, " ").trim();
-        if (!clean) return [""];
-        const safeMaxW = Math.max(18, maxWidth);
-        const words = clean.split(" ");
-        const lines = [];
-        let current = "";
-
-        const splitLongWord = (word) => {
-          const pieces = [];
-          let chunk = "";
-          for (let c = 0; c < word.length; c++) {
-            const nextChunk = chunk + word[c];
-            if (estimateAsciiTextWidth(nextChunk, fontSize, isBold) <= safeMaxW || chunk.length === 0) {
-              chunk = nextChunk;
-            } else {
-              pieces.push(chunk);
-              chunk = word[c];
-            }
+  function wrapText(text, size, maxW, bold) {
+    var clean = safeAscii(text);
+    if (!clean) return [""];
+    var safeW = Math.max(24, maxW);
+    var words = clean.split(" ");
+    var lines = [];
+    var cur = "";
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (!cur) {
+        if (textWidth(w, size, bold) <= safeW) {
+          cur = w;
+        } else {
+          var part = "";
+          for (var c = 0; c < w.length; c++) {
+            var nextP = part + w[c];
+            if (textWidth(nextP, size, bold) <= safeW || !part) part = nextP;
+            else { lines.push(part); part = w[c]; }
           }
-          if (chunk) pieces.push(chunk);
-          return pieces;
-        };
-
-        for (let i = 0; i < words.length; i++) {
-          const w = words[i];
-          if (!current) {
-            if (estimateAsciiTextWidth(w, fontSize, isBold) <= safeMaxW) {
-              current = w;
-            } else {
-              const parts = splitLongWord(w);
-              for (let p = 0; p < parts.length - 1; p++) lines.push(parts[p]);
-              current = parts[parts.length - 1];
-            }
-          } else {
-            const candidate = current + " " + w;
-            if (estimateAsciiTextWidth(candidate, fontSize, isBold) <= safeMaxW) {
-              current = candidate;
-            } else {
-              lines.push(current);
-              if (estimateAsciiTextWidth(w, fontSize, isBold) <= safeMaxW) {
-                current = w;
-              } else {
-                const parts = splitLongWord(w);
-                for (let p = 0; p < parts.length - 1; p++) lines.push(parts[p]);
-                current = parts[parts.length - 1];
-              }
-            }
-          }
+          cur = part;
         }
-        if (current) lines.push(current);
-        return lines.length > 0 ? lines : [""];
+      } else {
+        var cand = cur + " " + w;
+        if (textWidth(cand, size, bold) <= safeW) {
+          cur = cand;
+        } else {
+          lines.push(cur);
+          cur = w;
+        }
       }
+    }
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [""];
+  }
 
-      function computeSmartReportColWidths(headers, innerW) {
-        const count = Math.max(1, headers.length);
-        const rawWeights = headers.map((h, idx) => {
-          const low = String(h || "").toLowerCase().trim();
-          if (low === "#" || idx === 0) return 0.045;
-          if (low === "qty") return 0.062;
-          if (low.includes("bill") && low.includes("date")) return 0.185;
-          if (low.includes("bill")) return 0.175;
-          if (low.includes("customer")) return 0.165;
-          if (low === "code") return 0.145;
-          if (low === "category") return 0.155;
-          if (low.includes("product") || low.includes("item")) return 0.245;
-          if (low.includes("paid") && low.includes("due")) return 0.185;
-          if (low.includes("price") && low.includes("disc")) return 0.165;
-          if (low.includes("total") && low.includes("paid")) return 0.185;
-          if (low.includes("net") || low.includes("total") || low.includes("value")) return 0.115;
-          if (low.includes("rate")) return 0.105;
-          return 1 / count;
+  function getFarmInfo() {
+    var st = (window.appData && appData.settings) || {};
+    var name = safeAscii(st.farmName || "MaSuFa Poultry Farm Pvt. Ltd.");
+    if (!name || /MOBICARE/i.test(name)) name = "MaSuFa Poultry Farm Pvt. Ltd.";
+    var phone = safeAscii(st.phone || "9123360970 / 8013011282");
+    return {
+      farmName: name,
+      address: "KharddaSinga, Swarupnagar, West Bengal",
+      contact: "Contact: " + phone
+    };
+  }
+
+  function collectStructuredReport(reportHtml, label) {
+    var info = getFarmInfo();
+    var host = document.createElement("div");
+    host.innerHTML = reportHtml || "";
+
+    var headers = [];
+    var rows = [];
+    var tables = host.querySelectorAll("table");
+
+    if (tables.length > 0) {
+      var firstThs = tables[0].querySelectorAll("thead th");
+      if (firstThs.length > 0) {
+        headers = Array.from(firstThs).map(function (th) { return safeAscii(th.textContent); });
+      }
+      tables.forEach(function (tbl) {
+        tbl.querySelectorAll("tbody tr").forEach(function (tr) {
+          var cells = Array.from(tr.querySelectorAll("td")).map(function (td) {
+            return safeAscii(td.innerText || td.textContent);
+          });
+          if (cells.length) rows.push(cells);
         });
-        const totalWeight = rawWeights.reduce((a, b) => a + b, 0) || 1;
-        return rawWeights.map((w) => (w / totalWeight) * innerW);
-      }
-
-      function buildVectorTextPdfBlob(reportHtml) {
-        const host = document.createElement("div");
-        host.innerHTML = reportHtml;
-
-        const h2El = host.querySelector("h2");
-        const shopTitle = h2El ? h2El.textContent.trim() : "MS ADVANCED MOBICARE";
-        const allDivs = Array.from(host.querySelectorAll("div"));
-        const addrDiv = allDivs.find((d) => d.textContent.includes("KharddaSinga") && d.children.length === 0);
-        const shopAddr = addrDiv
-          ? addrDiv.textContent.trim()
-          : "KharddaSinga Badher Mukh Bazar, Near Swarupnagar Bridge, North 24 Parganas, WB - Ph: 9123360970 / 8013011282";
-
-        const titleBadgeDiv = allDivs.find((d) => /REPORT/i.test(d.textContent) && d.children.length === 0);
-        const reportTitle = titleBadgeDiv ? titleBadgeDiv.textContent.trim() : "A4 REPORT";
-
-        const printedDiv = allDivs.find((d) => (d.textContent.includes("Printed:") || d.textContent.includes("Date:")) && d.children.length === 0 && d !== addrDiv);
-        const printedLine = printedDiv ? printedDiv.textContent.trim() : `Printed: ${formatDisplayDate(getTodayIsoDate())}`;
-
-        const filterBox = allDivs.find(
-          (d) =>
-            (d.textContent.includes("Filter:") ||
-              d.textContent.includes("Total Bills:") ||
-              d.textContent.includes("Period:") ||
-              d.textContent.includes("Stock Filter")) &&
-            d.querySelectorAll("table").length === 0 &&
-            d.textContent.length < 260
-        );
-        const filterText = filterBox ? filterBox.textContent.replace(/\s+/g, " ").trim() : "";
-
-        const tableEl = host.querySelector("table");
-        const headers = tableEl
-          ? Array.from(tableEl.querySelectorAll("thead th")).map((th) => th.textContent.replace(/\s+/g, " ").trim())
-          : [];
-        const bodyRows = tableEl
-          ? Array.from(tableEl.querySelectorAll("tbody tr")).map((tr) =>
-              Array.from(tr.querySelectorAll("td")).map((td) => {
-                const lines = td.innerHTML
-                  .replace(/<br\s*\/?>/gi, "\n")
-                  .replace(/<[^>]+>/g, " ")
-                  .split("\n")
-                  .map((s) =>
-                    s
-                      .replace(/&amp;/g, "&")
-                      .replace(/&lt;/g, "<")
-                      .replace(/&gt;/g, ">")
-                      .replace(/&quot;/g, '"')
-                      .replace(/&#39;/g, "'")
-                      .replace(/\s+/g, " ")
-                      .trim()
-                  )
-                  .filter(Boolean);
-                return lines.length > 0 ? lines : [td.textContent.replace(/\s+/g, " ").trim()];
-              })
-            )
-          : [];
-
-        const lastDiv = allDivs.length > 0 ? allDivs[allDivs.length - 1] : null;
-        const footerItems =
-          lastDiv && lastDiv.querySelectorAll("span").length > 0
-            ? Array.from(lastDiv.querySelectorAll("span")).map((sp) => sp.textContent.replace(/\s+/g, " ").trim())
-            : [];
-
-        // Standard A4 Portrait in PDF points (595.28 x 841.89 pt), top-left origin converted to bottom-up PDF coordinates
-        const pageW = 595.28;
-        const pageH = 841.89;
-        const marginX = 28;
-        const marginTop = 32;
-        const marginBottom = 36;
-        const innerW = pageW - marginX * 2;
-        const toPdfY = (topDownY) => (pageH - topDownY).toFixed(2);
-
-        const colWidths = computeSmartReportColWidths(headers, innerW);
-
-        const pageStreams = [];
-        let curOps = [];
-        let curY = marginTop;
-        let pageNum = 1;
-
-        const addText = (ops, txt, x, topY, size, isBold, r, g, b, align) => {
-          const escaped = escapePdfText(txt);
-          if (!escaped.trim()) return;
-          const fontKey = isBold ? "/F2" : "/F1";
-          const w = estimateAsciiTextWidth(txt, size, isBold);
-          let drawX = x;
-          if (align === "right") drawX = x - w;
-          else if (align === "center") drawX = x - w / 2;
-
-          ops.push("BT");
-          ops.push(`${fontKey} ${size} Tf`);
-          ops.push(`${(r ?? 0.06).toFixed(2)} ${(g ?? 0.09).toFixed(2)} ${(b ?? 0.16).toFixed(2)} rg`);
-          ops.push(`${drawX.toFixed(2)} ${toPdfY(topY)} Td`);
-          ops.push(`(${escaped}) Tj`);
-          ops.push("ET");
-        };
-
-        // Clipped cell text so no character can ever bleed across column borders
-        const addClippedText = (ops, txt, clipX, clipTopY, clipW, clipH, drawX, topY, size, isBold, r, g, b, align) => {
-          const escaped = escapePdfText(txt);
-          if (!escaped.trim()) return;
-          const fontKey = isBold ? "/F2" : "/F1";
-          const w = estimateAsciiTextWidth(txt, size, isBold);
-          let finalX = drawX;
-          if (align === "right") finalX = drawX - w;
-          else if (align === "center") finalX = drawX - w / 2;
-
-          ops.push("q");
-          ops.push(`${clipX.toFixed(2)} ${toPdfY(clipTopY + clipH)} ${clipW.toFixed(2)} ${clipH.toFixed(2)} re W n`);
-          ops.push("BT");
-          ops.push(`${fontKey} ${size} Tf`);
-          ops.push(`${(r ?? 0.06).toFixed(2)} ${(g ?? 0.09).toFixed(2)} ${(b ?? 0.16).toFixed(2)} rg`);
-          ops.push(`${finalX.toFixed(2)} ${toPdfY(topY)} Td`);
-          ops.push(`(${escaped}) Tj`);
-          ops.push("ET");
-          ops.push("Q");
-        };
-
-        const addLine = (ops, x1, y1, x2, y2, widthPt, r, g, b) => {
-          ops.push("q");
-          ops.push(`${widthPt} w`);
-          ops.push(`${(r ?? 0.1).toFixed(2)} ${(g ?? 0.1).toFixed(2)} ${(b ?? 0.1).toFixed(2)} RG`);
-          ops.push(`${x1.toFixed(2)} ${toPdfY(y1)} m ${x2.toFixed(2)} ${toPdfY(y2)} l S`);
-          ops.push("Q");
-        };
-
-        const addRect = (ops, x, topY, w, h, fillRgb, strokeRgb, strokeWidth) => {
-          ops.push("q");
-          if (fillRgb) {
-            ops.push(`${fillRgb[0].toFixed(2)} ${fillRgb[1].toFixed(2)} ${fillRgb[2].toFixed(2)} rg`);
-          }
-          if (strokeRgb) {
-            ops.push(`${(strokeWidth || 0.8)} w`);
-            ops.push(`${strokeRgb[0].toFixed(2)} ${strokeRgb[1].toFixed(2)} ${strokeRgb[2].toFixed(2)} RG`);
-          }
-          ops.push(`${x.toFixed(2)} ${toPdfY(topY + h)} ${w.toFixed(2)} ${h.toFixed(2)} re`);
-          if (fillRgb && strokeRgb) ops.push("B");
-          else if (fillRgb) ops.push("f");
-          else if (strokeRgb) ops.push("S");
-          ops.push("Q");
-        };
-
-        const drawTableHeaderVector = (ops, yTop) => {
-          const headerFontSize = 8.4;
-          const wrappedHeaders = headers.map((hText, idx) => {
-            const cw = Math.max(16, (colWidths[idx] || 60) - 8);
-            return wrapVectorPdfLines(hText, headerFontSize, cw, true);
-          });
-          const maxHeaderLines = Math.max(1, ...wrappedHeaders.map((arr) => arr.length));
-          const hRow = Math.max(24, maxHeaderLines * 11 + 10);
-
-          addRect(ops, marginX, yTop, innerW, hRow, [0.93, 0.95, 0.98], [0.58, 0.64, 0.72], 0.8);
-          let x = marginX;
-          wrappedHeaders.forEach((hLines, idx) => {
-            const cw = colWidths[idx] || 60;
-            const hText = headers[idx] || "";
-            if (idx > 0) {
-              addLine(ops, x, yTop, x, yTop + hRow, 0.7, 0.58, 0.64, 0.72);
-            }
-            const isCenter = idx === 0 || /^qty$/i.test(hText.trim());
-            const isRight =
-              /rate|price|amount|total|paid|due|value|disc/i.test(hText) &&
-              !/product|item|bill|customer/i.test(hText);
-
-            const blockH = hLines.length * 10.8;
-            let textY = yTop + (hRow - blockH) / 2 + 8.5;
-            hLines.forEach((hl) => {
-              if (isCenter) {
-                addClippedText(ops, hl, x + 1, yTop + 1, cw - 2, hRow - 2, x + cw / 2, textY, headerFontSize, true, 0.06, 0.09, 0.16, "center");
-              } else if (isRight) {
-                addClippedText(ops, hl, x + 1, yTop + 1, cw - 2, hRow - 2, x + cw - 4, textY, headerFontSize, true, 0.06, 0.09, 0.16, "right");
-              } else {
-                addClippedText(ops, hl, x + 1, yTop + 1, cw - 2, hRow - 2, x + 4, textY, headerFontSize, true, 0.06, 0.09, 0.16, "left");
-              }
-              textY += 10.8;
-            });
-            x += cw;
-          });
-          return yTop + hRow;
-        };
-
-        const startPage = (pNo) => {
-          const ops = [];
-          addText(ops, shopTitle, marginX, marginTop + 14, 15, true, 0.06, 0.09, 0.16, "left");
-          addText(ops, reportTitle, pageW - marginX, marginTop + 12, 11.2, true, 0.12, 0.11, 0.30, "right");
-          addText(ops, `${printedLine} | Page ${pNo}`, pageW - marginX, marginTop + 26, 8.4, false, 0.28, 0.34, 0.41, "right");
-
-          const addrLines = wrapVectorPdfLines(shopAddr, 8.3, innerW - 165, false);
-          let ay = marginTop + 27;
-          addrLines.forEach((ln) => {
-            addText(ops, ln, marginX, ay, 8.3, false, 0.28, 0.34, 0.41, "left");
-            ay += 11.5;
-          });
-
-          const divY = Math.max(ay + 6, marginTop + 45);
-          addLine(ops, marginX, divY, pageW - marginX, divY, 1.5, 0.06, 0.09, 0.16);
-          let nextY = divY + 8;
-
-          if (filterText && pNo === 1) {
-            const fLines = wrapVectorPdfLines(filterText, 8.6, innerW - 14, true);
-            const fBoxH = Math.max(20, fLines.length * 12 + 8);
-            addRect(ops, marginX, nextY, innerW, fBoxH, [0.93, 0.95, 1.0], [0.78, 0.82, 0.99], 0.8);
-            let fy = nextY + 13;
-            fLines.forEach((fl) => {
-              addText(ops, fl, marginX + 7, fy, 8.6, true, 0.12, 0.11, 0.30, "left");
-              fy += 12;
-            });
-            nextY += fBoxH + 8;
-          }
-
-          if (headers.length > 0) {
-            nextY = drawTableHeaderVector(ops, nextY);
-          }
-
-          return { ops, y: nextY };
-        };
-
-        let pageState = startPage(pageNum);
-        curOps = pageState.ops;
-        curY = pageState.y;
-
-        const maxContentY = pageH - marginBottom - 36;
-        const cellFontSize = 7.8;
-        const cellLineHeight = 11.2;
-        const cellPadX = 4.5;
-        const cellPadY = 6.0;
-
-        bodyRows.forEach((rowCells, rIdx) => {
-          const wrappedCells = rowCells.map((cellLines, cIdx) => {
-            const cw = Math.max(14, (colWidths[cIdx] || 60) - cellPadX * 2);
-            const outLines = [];
-            cellLines.forEach((rawLine, lIdx) => {
-              const isBoldLine = lIdx === 0;
-              wrapVectorPdfLines(rawLine, cellFontSize, cw, isBoldLine).forEach((wl) => {
-                outLines.push({ text: wl, isFirstLogicalLine: lIdx === 0 });
-              });
-            });
-            return outLines.length > 0 ? outLines : [{ text: "", isFirstLogicalLine: true }];
-          });
-
-          const maxLinesInRow = Math.max(1, ...wrappedCells.map((arr) => arr.length));
-          const rowH = Math.max(22, maxLinesInRow * cellLineHeight + cellPadY * 2);
-
-          if (curY + rowH > maxContentY) {
-            pageStreams.push(curOps.join("\n"));
-            pageNum += 1;
-            pageState = startPage(pageNum);
-            curOps = pageState.ops;
-            curY = pageState.y;
-          }
-
-          if (rIdx % 2 === 1) {
-            addRect(curOps, marginX, curY, innerW, rowH, [0.97, 0.98, 0.99], null, 0);
-          }
-          addRect(curOps, marginX, curY, innerW, rowH, null, [0.78, 0.82, 0.88], 0.65);
-
-          let x = marginX;
-          wrappedCells.forEach((cellLines, cIdx) => {
-            const cw = colWidths[cIdx] || 60;
-            if (cIdx > 0) {
-              addLine(curOps, x, curY, x, curY + rowH, 0.65, 0.78, 0.82, 0.88);
-            }
-            const hLabel = headers[cIdx] || "";
-            const isCenter = cIdx === 0 || /^qty$/i.test(hLabel.trim());
-            const isRight =
-              /rate|price|amount|total|paid|due|value|disc/i.test(hLabel) &&
-              !/product|item|bill|customer/i.test(hLabel);
-
-            let ly = curY + cellPadY + 8.5;
-            cellLines.forEach((lineObj) => {
-              const ln = lineObj.text;
-              const isLineBold = lineObj.isFirstLogicalLine || isRight || isCenter;
-              let rgb = [0.06, 0.09, 0.16];
-              if (/due:/i.test(ln)) rgb = [0.88, 0.11, 0.28];
-              else if (/paid/i.test(ln)) rgb = [0.02, 0.59, 0.41];
-
-              if (isCenter) {
-                addClippedText(curOps, ln, x + 1, curY + 1, cw - 2, rowH - 2, x + cw / 2, ly, cellFontSize, isLineBold, rgb[0], rgb[1], rgb[2], "center");
-              } else if (isRight) {
-                addClippedText(curOps, ln, x + 1, curY + 1, cw - 2, rowH - 2, x + cw - cellPadX, ly, cellFontSize, isLineBold, rgb[0], rgb[1], rgb[2], "right");
-              } else {
-                addClippedText(curOps, ln, x + 1, curY + 1, cw - 2, rowH - 2, x + cellPadX, ly, cellFontSize, isLineBold, rgb[0], rgb[1], rgb[2], "left");
-              }
-              ly += cellLineHeight;
-            });
-            x += cw;
-          });
-
-          curY += rowH;
-        });
-
-        if (footerItems.length > 0) {
-          if (curY + 34 > pageH - marginBottom) {
-            pageStreams.push(curOps.join("\n"));
-            pageNum += 1;
-            pageState = startPage(pageNum);
-            curOps = pageState.ops;
-            curY = pageState.y;
-          }
-          const fyLine = curY + 8;
-          addLine(curOps, marginX, fyLine, pageW - marginX, fyLine, 1.4, 0.06, 0.09, 0.16);
-          const fTextY = fyLine + 16;
-          let rightCursor = pageW - marginX;
-          [...footerItems].reverse().forEach((fTxt) => {
-            let rgb = [0.06, 0.09, 0.16];
-            if (/due/i.test(fTxt)) rgb = [0.88, 0.11, 0.28];
-            else if (/paid/i.test(fTxt)) rgb = [0.02, 0.59, 0.41];
-            addText(curOps, fTxt, rightCursor, fTextY, 10.2, true, rgb[0], rgb[1], rgb[2], "right");
-            rightCursor -= estimateAsciiTextWidth(fTxt, 10.2, true) + 18;
-          });
-        }
-
-        pageStreams.push(curOps.join("\n"));
-
-        // Assemble valid PDF 1.4 with standard Type1 Helvetica & Helvetica-Bold fonts
-        const enc = new TextEncoder();
-        const chunks = [];
-        let byteOffset = 0;
-        const offsets = [0];
-
-        const pushStr = (s) => {
-          const b = enc.encode(s);
-          chunks.push(b);
-          byteOffset += b.length;
-        };
-        const startObj = (num) => {
-          offsets[num] = byteOffset;
-          pushStr(`${num} 0 obj\n`);
-        };
-
-        pushStr("%PDF-1.4\n");
-        const numPages = pageStreams.length;
-        startObj(1);
-        pushStr("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-
-        const pageRefs = [];
-        for (let i = 0; i < numPages; i++) {
-          pageRefs.push(`${5 + i * 2} 0 R`);
-        }
-        startObj(2);
-        pushStr(`<< /Type /Pages /Kids [ ${pageRefs.join(" ")} ] /Count ${numPages} >>\nendobj\n`);
-
-        startObj(3);
-        pushStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
-
-        startObj(4);
-        pushStr("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n");
-
-        for (let i = 0; i < numPages; i++) {
-          const streamStr = pageStreams[i];
-          const streamBytes = enc.encode(streamStr);
-          const pObj = 5 + i * 2;
-          const cObj = 6 + i * 2;
-
-          startObj(pObj);
-          pushStr(
-            `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] ` +
-              `/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cObj} 0 R >>\nendobj\n`
-          );
-
-          startObj(cObj);
-          pushStr(`<< /Length ${streamBytes.length} >>\nstream\n`);
-          chunks.push(streamBytes);
-          byteOffset += streamBytes.length;
-          pushStr("\nendstream\nendobj\n");
-        }
-
-        const totalObjs = 4 + numPages * 2;
-        const xrefPos = byteOffset;
-        pushStr(`xref\n0 ${totalObjs + 1}\n`);
-        pushStr("0000000000 65535 f \n");
-        for (let n = 1; n <= totalObjs; n++) {
-          pushStr(String(offsets[n] || 0).padStart(10, "0") + " 00000 n \n");
-        }
-        pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
-
-        return new Blob(chunks, { type: "application/pdf" });
-      }
-
-      function uint8ToBase64Pdf(uint8Arr) {
-        let bin = "";
-        const chunk = 8192;
-        for (let i = 0; i < uint8Arr.length; i += chunk) {
-          const slice = uint8Arr.subarray(i, Math.min(uint8Arr.length, i + chunk));
-          bin += String.fromCharCode.apply(null, slice);
-        }
-        return btoa(bin);
-      }
-
-      async function exportReportAsA4Pdf(fileName, reportHtml, bodyPrintClass, containerId) {
-        const cleanFileName = String(fileName || "Report.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
-        const finalPdfName = cleanFileName.toLowerCase().endsWith(".pdf") ? cleanFileName : cleanFileName + ".pdf";
-        showToast("Generating Text A4 PDF Report...");
-
-        let pdfBlob = null;
-        try {
-          pdfBlob = buildVectorTextPdfBlob(reportHtml);
-        } catch (e) {
-          const plainFallbackHtml = `<div><h2>MS ADVANCED MOBICARE</h2><div>KharddaSinga Badher Mukh Bazar, Near Swarupnagar Bridge, North 24 Parganas, WB - Ph: 9123360970 / 8013011282</div><div>TEXT REPORT</div><div>Printed: ${formatDisplayDate(getTodayIsoDate())}</div><table><thead><tr><th>#</th><th>Details</th></tr></thead><tbody><tr><td>1</td><td>${escapeHtml(String(reportHtml || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim())}</td></tr></tbody></table></div>`;
-          pdfBlob = buildVectorTextPdfBlob(plainFallbackHtml);
-        }
-
-        if (!pdfBlob) {
-          showToast("Could not generate PDF on this device");
-          return;
-        }
-
-        // 1. Native Android / Cordova bridge (opens in external zoomable PDF reader or system viewer)
-        if (window.MSAppNativeBridge && typeof window.MSAppNativeBridge.saveAndOpenPdfFile === "function") {
-          try {
-            await window.MSAppNativeBridge.saveAndOpenPdfFile(finalPdfName, pdfBlob);
-            return;
-          } catch (bridgeErr) {}
-        }
-
-        // 2. Direct Cordova File + FileOpener2 (prefer external zoomable PDF viewer first)
-        const arrBuf = await pdfBlob.arrayBuffer();
-        const bytes = new Uint8Array(arrBuf);
-        const base64Pdf = uint8ToBase64Pdf(bytes);
-        const dataUri = "data:application/pdf;base64," + base64Pdf;
-
-        if (window.cordova && window.resolveLocalFileSystemURL && window.cordova.file) {
-          const dirs = [
-            window.cordova.file.externalCacheDirectory,
-            window.cordova.file.externalDataDirectory,
-            window.cordova.file.cacheDirectory,
-            window.cordova.file.dataDirectory
-          ].filter(Boolean);
-
-          for (const dirUrl of dirs) {
-            try {
-              const nativeFileUrl = await new Promise((resolve, reject) => {
-                window.resolveLocalFileSystemURL(dirUrl, (dirEntry) => {
-                  dirEntry.getFile(finalPdfName, { create: true, exclusive: false }, (fileEntry) => {
-                    fileEntry.createWriter((writer) => {
-                      writer.onwriteend = () => {
-                        resolve(typeof fileEntry.toNativeURL === "function" ? fileEntry.toNativeURL() : fileEntry.toURL());
-                      };
-                      writer.onerror = reject;
-                      writer.write(new Blob([bytes], { type: "application/pdf" }));
-                    }, reject);
-                  }, reject);
-                }, reject);
-              });
-
-              if (window.cordova.plugins && window.cordova.plugins.fileOpener2) {
-                try {
-                  if (typeof window.cordova.plugins.fileOpener2.showOpenWithDialog === "function") {
-                    await new Promise((resOpen, rejOpen) => {
-                      window.cordova.plugins.fileOpener2.showOpenWithDialog(nativeFileUrl, "application/pdf", {
-                        success: () => resOpen(true),
-                        error: (err) => rejOpen(err)
-                      });
-                    });
-                    showToast("Opened PDF: " + finalPdfName);
-                    return;
-                  }
-                } catch (dlgErr) {}
-
-                try {
-                  await new Promise((resOpen, rejOpen) => {
-                    window.cordova.plugins.fileOpener2.open(nativeFileUrl, "application/pdf", {
-                      success: () => resOpen(true),
-                      error: (err) => rejOpen(err)
-                    });
-                  });
-                  showToast("Opened PDF: " + finalPdfName);
-                  return;
-                } catch (openerErr) {}
-              }
-
-              if (window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.share === "function") {
-                window.plugins.socialsharing.share(null, finalPdfName, nativeFileUrl, null);
-                return;
-              }
-            } catch (dirWriteErr) {}
-          }
-        }
-
-        // 3. Web Share API with File object
-        if (navigator.share && typeof File !== "undefined") {
-          try {
-            const pdfFileObj = new File([bytes], finalPdfName, { type: "application/pdf" });
-            if (!navigator.canShare || navigator.canShare({ files: [pdfFileObj] })) {
-              await navigator.share({
-                title: finalPdfName,
-                files: [pdfFileObj]
-              });
-              showToast("PDF ready: " + finalPdfName);
-              return;
-            }
-          } catch (shareErr) {
-            if (shareErr && shareErr.name === "AbortError") return;
-          }
-        }
-
-        // 4. Open PDF directly in new tab / download link + base64 data URI fallback
-        try {
-          const blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-          const win = window.open(blobUrl, "_blank");
-          if (!win) {
-            const a = document.createElement("a");
-            a.href = blobUrl;
-            a.download = finalPdfName;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-          }
-          setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-          showToast("PDF ready: " + finalPdfName);
-        } catch (dlErr) {
-          try {
-            const a2 = document.createElement("a");
-            a2.href = dataUri;
-            a2.download = finalPdfName;
-            document.body.appendChild(a2);
-            a2.click();
-            document.body.removeChild(a2);
-            showToast("PDF ready: " + finalPdfName);
-          } catch (e2) {
-            showToast("Could not open PDF on this device");
-          }
-        }
-      }
-  
-      window.MSAppNativeBridge = window.MSAppNativeBridge || {};
-      window.MSAppNativeBridge.saveAndOpenPdfFile = async function(fileName, pdfBlob) {
-        var safeName = String(fileName || 'report.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
-        if (!safeName.toLowerCase().endsWith('.pdf')) safeName += '.pdf';
-        if (window.cordova && window.cordova.file && window.resolveLocalFileSystemURL) {
-          var dirs = [
-            window.cordova.file.externalDataDirectory,
-            window.cordova.file.externalCacheDirectory,
-            window.cordova.file.cacheDirectory,
-            window.cordova.file.dataDirectory
-          ].filter(Boolean);
-          for (var i = 0; i < dirs.length; i++) {
-            try {
-              var dirEntry = await new Promise(function(res, rej) { window.resolveLocalFileSystemURL(dirs[i], res, rej); });
-              var fileEntry = await new Promise(function(res, rej) {
-                dirEntry.getFile(safeName, { create: true, exclusive: false }, res, rej);
-              });
-              await new Promise(function(res, rej) {
-                fileEntry.createWriter(function(w) { w.onwriteend = res; w.onerror = rej; w.write(pdfBlob); }, rej);
-              });
-              var nativeUrl = typeof fileEntry.toNativeURL === 'function' ? fileEntry.toNativeURL() : fileEntry.toURL();
-              if (window.cordova.plugins && window.cordova.plugins.fileOpener2) {
-                var op = window.cordova.plugins.fileOpener2;
-                if (typeof op.showOpenWithDialog === 'function') {
-                  op.showOpenWithDialog(nativeUrl, 'application/pdf', { error: function() {} });
-                  return true;
-                }
-                if (typeof op.open === 'function') {
-                  op.open(nativeUrl, 'application/pdf', { error: function() {} });
-                  return true;
-                }
-              }
-              if (window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.share === 'function') {
-                window.plugins.socialsharing.share(null, safeName, nativeUrl, null);
-                return true;
-              }
-            } catch (e) {}
-          }
-        }
-        var url = URL.createObjectURL(pdfBlob);
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = safeName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(function() { URL.revokeObjectURL(url); }, 6000);
-        return true;
-      };
-
-
-  function buildReportHtmlFromCurrentView(label) {
-    const farmName = (window.appData && appData.settings && appData.settings.farmName) || "MaSuFa Poultry Farm Pvt. Ltd.";
-    const sheet = document.getElementById("a4-printable-sheet");
-    const preview = document.getElementById("a4-report-preview-body");
-    const rawBody = (sheet && sheet.innerHTML && sheet.innerHTML.trim()) || (preview && preview.innerHTML && preview.innerHTML.trim()) || "";
-    const activeSec = document.querySelector(".app-page:not(.hidden)");
-    const rows = [];
-
-    if (activeSec) {
-      activeSec.querySelectorAll("table tr").forEach((tr) => {
-        const cells = Array.from(tr.querySelectorAll("th, td")).map((td) => (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim());
-        if (cells.length) rows.push(cells);
       });
-      if (!rows.length) {
-        activeSec.querySelectorAll("#batch-details-lines-card > div").forEach((d) => {
-          const txt = (d.innerText || d.textContent || "").replace(/\s+/g, " ").trim();
+    }
+
+    if (!rows.length) {
+      var activeSec = document.querySelector(".app-page:not(.hidden)");
+      if (activeSec) {
+        activeSec.querySelectorAll("#batch-details-lines-card > div").forEach(function (d) {
+          var txt = safeAscii(d.innerText || d.textContent);
           if (txt) rows.push([txt]);
         });
       }
     }
 
-    const tableRowsHtml = rows.length
-      ? rows.map((r, i) => "<tr>" + r.map((c) => `<td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml(c)}</td>`).join("") + "</tr>").join("")
-      : `<tr><td style="border:1px solid #cbd5e1;padding:6px;">${escapeHtml((rawBody || label).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim())}</td></tr>`;
+    if (!headers.length) {
+      var maxCols = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 1);
+      headers = maxCols === 1 ? ["REPORT DETAILS"] : Array.from({ length: maxCols }, function (_, i) { return "COL " + (i + 1); });
+    }
 
-    return `
-      <div>
-        <h2>${escapeHtml(farmName)}</h2>
-        <div>KharddaSinga, Swarupnagar, West Bengal</div>
-        <div>${escapeHtml(label)} REPORT</div>
-        <div>Printed: ${escapeHtml(formatDisplayDate(getTodayIsoDate()))}</div>
-        <table><thead><tr><th>Details</th></tr></thead><tbody>${tableRowsHtml}</tbody></table>
-      </div>
-    `;
+    var metaParts = [];
+    host.querySelectorAll("div").forEach(function (d) {
+      if (d.children.length === 0) {
+        var t = safeAscii(d.textContent);
+        if (t && t.length < 120 && !/MOBICARE/i.test(t) && t !== info.farmName && metaParts.indexOf(t) === -1) {
+          metaParts.push(t);
+        }
+      }
+    });
+
+    return {
+      farmName: info.farmName,
+      address: info.address,
+      contact: info.contact,
+      reportTitle: safeAscii(label || "MASUFA A4 REPORT"),
+      metaLine: metaParts.slice(0, 3).join("  |  "),
+      headers: headers,
+      rows: rows
+    };
   }
 
-  const hooks = [
-    ["triggerSingleA4Print", "MaSuFa_A4_Report.pdf"],
-    ["printBatchGrowingChargePdf", "Growing_Charge_Report.pdf"],
-    ["openBatchHistoryA4Pdf", "Batch_History_Report.pdf"],
-    ["openFeedLogPdfPopup", "Feed_Log_Report.pdf"],
-    ["openSupplierDueFullPagePdf", "Supplier_Due_Report.pdf"],
-    ["openSingleSupplierA4Pdf", "Supplier_Ledger_Report.pdf"],
-    ["downloadOrShareA4ReportPdf", "MaSuFa_Report.pdf"]
+  function buildMasufaA4PdfBlob(reportHtml, label) {
+    var data = collectStructuredReport(reportHtml, label);
+    var pageW = 595.28;
+    var pageH = 841.89;
+    var marginX = 28;
+    var marginTop = 28;
+    var marginBottom = 34;
+    var innerW = pageW - marginX * 2;
+
+    var toY = function (topY) { return (pageH - topY).toFixed(2); };
+    var pages = [];
+    var ops = [];
+    var y = marginTop;
+    var pageNo = 1;
+
+    var rect = function (x, topY, w, h, fill, stroke, sw) {
+      ops.push("q");
+      if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
+      if (stroke) {
+        ops.push((sw || 0.7) + " w");
+        ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG");
+      }
+      ops.push(x.toFixed(2) + " " + toY(topY + h) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
+      if (fill && stroke) ops.push("B"); else if (fill) ops.push("f"); else if (stroke) ops.push("S");
+      ops.push("Q");
+    };
+
+    var textClip = function (str, x, topY, w, h, size, bold, rgb, align) {
+      var lines = wrapText(str, size, w - 6, bold);
+      var lineH = size + 3;
+      var startY = topY + size + 1;
+      ops.push("q");
+      ops.push(x.toFixed(2) + " " + toY(topY + h) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re W n");
+      for (var i = 0; i < lines.length; i++) {
+        var ln = lines[i];
+        var tw = textWidth(ln, size, bold);
+        var tx = x + 3;
+        if (align === "right") tx = x + w - 3 - tw;
+        else if (align === "center") tx = x + (w - tw) / 2;
+        ops.push("BT " + (bold ? "/F2" : "/F1") + " " + size + " Tf " + rgb[0] + " " + rgb[1] + " " + rgb[2] + " rg " + tx.toFixed(2) + " " + toY(startY + i * lineH) + " Td (" + pdfEscape(ln) + ") Tj ET");
+      }
+      ops.push("Q");
+    };
+
+    var colCount = Math.max(1, data.headers.length);
+    var colW = innerW / colCount;
+
+    var drawPageHeader = function () {
+      rect(marginX, y, innerW, 56, [0.04, 0.36, 0.34], [0.04, 0.36, 0.34], 1);
+      textClip(data.farmName, marginX + 8, y + 6, innerW - 150, 22, 13, true, [1, 1, 1], "left");
+      textClip(data.address + "  |  " + data.contact, marginX + 8, y + 29, innerW - 16, 20, 8.5, false, [0.9, 0.99, 0.97], "left");
+      textClip("PAGE " + pageNo, pageW - marginX - 74, y + 8, 66, 18, 8.5, true, [1, 1, 1], "right");
+      y += 64;
+
+      if (data.reportTitle || data.metaLine) {
+        var subText = data.reportTitle + (data.metaLine ? "  |  " + data.metaLine : "");
+        var subLines = wrapText(subText, 8.5, innerW - 12, true);
+        var subH = Math.max(20, subLines.length * 11.5 + 6);
+        rect(marginX, y, innerW, subH, [0.93, 0.98, 0.96], [0.65, 0.88, 0.82], 0.7);
+        textClip(subText, marginX + 4, y + 2, innerW - 8, subH - 4, 8.5, true, [0.04, 0.35, 0.31], "left");
+        y += subH + 6;
+      }
+
+      var headLines = data.headers.map(function (h) { return wrapText(h, 8, colW - 6, true); });
+      var headMax = headLines.reduce(function (m, a) { return Math.max(m, a.length); }, 1);
+      var headH = Math.max(22, headMax * 11 + 6);
+      rect(marginX, y, innerW, headH, [0.89, 0.95, 0.99], [0.55, 0.65, 0.76], 0.8);
+      for (var c = 0; c < colCount; c++) {
+        var cx = marginX + c * colW;
+        if (c > 0) rect(cx, y, 0.6, headH, [0.55, 0.65, 0.76], null, 0);
+        textClip(data.headers[c] || "", cx, y + 2, colW, headH - 4, 8, true, [0.06, 0.12, 0.22], "center");
+      }
+      y += headH;
+    };
+
+    drawPageHeader();
+
+    for (var r = 0; r < data.rows.length; r++) {
+      var row = data.rows[r];
+      var wrappedCells = [];
+      var maxL = 1;
+      for (var c = 0; c < colCount; c++) {
+        var wl = wrapText(row[c] || "", 8, colW - 6, false);
+        wrappedCells.push(wl);
+        if (wl.length > maxL) maxL = wl.length;
+      }
+      var rowH = Math.max(20, maxL * 11 + 7);
+
+      if (y + rowH > pageH - marginBottom) {
+        pages.push(ops.join("\n") + "\n");
+        pageNo += 1;
+        ops = [];
+        y = marginTop;
+        drawPageHeader();
+      }
+
+      if (r % 2 === 1) rect(marginX, y, innerW, rowH, [0.97, 0.98, 0.99], null, 0);
+      rect(marginX, y, innerW, rowH, null, [0.78, 0.83, 0.89], 0.6);
+
+      for (var c2 = 0; c2 < colCount; c2++) {
+        var cx2 = marginX + c2 * colW;
+        if (c2 > 0) rect(cx2, y, 0.6, rowH, [0.78, 0.83, 0.89], null, 0);
+        var cellStr = wrappedCells[c2].join(" ");
+        var align = c2 === 0 ? "center" : (c2 === colCount - 1 ? "right" : "left");
+        textClip(cellStr, cx2, y + 2, colW, rowH - 4, 8, c2 === colCount - 1, [0.08, 0.12, 0.2], align);
+      }
+      y += rowH;
+    }
+
+    pages.push(ops.join("\n") + "\n");
+
+    var objs = [];
+    var addObj = function (b) { objs.push(b); return objs.length; };
+    var catId = addObj("");
+    var pagesId = addObj("");
+    var f1Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+    var f2Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
+    var pageIds = [];
+    for (var p = 0; p < pages.length; p++) {
+      var stStr = pages[p];
+      var cId = addObj("<< /Length " + stStr.length + " >>\nstream\n" + stStr + "endstream");
+      var pId = addObj("<< /Type /Page /Parent " + pagesId + " 0 R /MediaBox [0 0 " + pageW + " " + pageH + "] /Resources << /Font << /F1 " + f1Id + " 0 R /F2 " + f2Id + " 0 R >> >> /Contents " + cId + " 0 R >>");
+      pageIds.push(pId);
+    }
+    objs[catId - 1] = "<< /Type /Catalog /Pages " + pagesId + " 0 R >>";
+    objs[pagesId - 1] = "<< /Type /Pages /Kids [" + pageIds.map(function (id) { return id + " 0 R"; }).join(" ") + "] /Count " + pageIds.length + " >>";
+
+    var pdf = "%PDF-1.4\n";
+    var offsets = [0];
+    for (var i = 0; i < objs.length; i++) {
+      offsets.push(pdf.length);
+      pdf += (i + 1) + " 0 obj\n" + objs[i] + "\nendobj\n";
+    }
+    var xref = pdf.length;
+    pdf += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+    for (var j = 1; j <= objs.length; j++) pdf += String(offsets[j]).padStart(10, "0") + " 00000 n \n";
+    pdf += "trailer\n<< /Size " + (objs.length + 1) + " /Root " + catId + " 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+
+    var bytes = new Uint8Array(pdf.length);
+    for (var k = 0; k < pdf.length; k++) bytes[k] = pdf.charCodeAt(k) & 0xff;
+    return new Blob([bytes], { type: "application/pdf" });
+  }
+
+  async function saveAndOpenMasufaPdf(fileName, htmlStr, label) {
+    var safeName = String(fileName || "MaSuFa_Report.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
+    if (!safeName.toLowerCase().endsWith(".pdf")) safeName += ".pdf";
+    var blob = buildMasufaA4PdfBlob(htmlStr, label);
+
+    if (window.cordova && window.cordova.file && window.resolveLocalFileSystemURL) {
+      var dirs = [
+        window.cordova.file.externalCacheDirectory,
+        window.cordova.file.externalDataDirectory,
+        window.cordova.file.cacheDirectory,
+        window.cordova.file.dataDirectory
+      ].filter(Boolean);
+
+      for (var i = 0; i < dirs.length; i++) {
+        try {
+          var nativeUrl = await new Promise(function (resolve, reject) {
+            window.resolveLocalFileSystemURL(dirs[i], function (dirEntry) {
+              dirEntry.getFile(safeName, { create: true, exclusive: false }, function (fileEntry) {
+                fileEntry.createWriter(function (writer) {
+                  writer.onwriteend = function () {
+                    resolve(typeof fileEntry.toNativeURL === "function" ? fileEntry.toNativeURL() : fileEntry.toURL());
+                  };
+                  writer.onerror = reject;
+                  writer.write(blob);
+                }, reject);
+              }, reject);
+            }, reject);
+          });
+
+          if (window.cordova.plugins && window.cordova.plugins.fileOpener2) {
+            var op = window.cordova.plugins.fileOpener2;
+            if (typeof op.showOpenWithDialog === "function") {
+              op.showOpenWithDialog(nativeUrl, "application/pdf", { error: function () {} });
+              return;
+            }
+            if (typeof op.open === "function") {
+              op.open(nativeUrl, "application/pdf", { error: function () {} });
+              return;
+            }
+          }
+          if (window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.share === "function") {
+            window.plugins.socialsharing.share(null, safeName, nativeUrl, null);
+            return;
+          }
+        } catch (e) {}
+      }
+    }
+
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = safeName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+  }
+
+  var hooks = [
+    ["triggerSingleA4Print", "MaSuFa_A4_Report.pdf", "A4 REPORT"],
+    ["printBatchGrowingChargePdf", "MaSuFa_Growing_Charge.pdf", "GROWING CHARGE"],
+    ["openBatchHistoryA4Pdf", "MaSuFa_Batch_History.pdf", "BATCH HISTORY"],
+    ["openFeedLogPdfPopup", "MaSuFa_Feed_Log.pdf", "FEED LOG"],
+    ["openSupplierDueFullPagePdf", "MaSuFa_Supplier_Due.pdf", "SUPPLIER DUE"],
+    ["openSingleSupplierA4Pdf", "MaSuFa_Supplier_Ledger.pdf", "SUPPLIER LEDGER"],
+    ["downloadOrShareA4ReportPdf", "MaSuFa_Report.pdf", "FARM REPORT"]
   ];
 
-  hooks.forEach(([fnName, fileName]) => {
-    window[fnName] = function (argHtml) {
-      const htmlPayload = (typeof argHtml === "string" && argHtml.includes("<"))
-        ? argHtml
-        : buildReportHtmlFromCurrentView(fnName);
-      exportReportAsA4Pdf(fileName, htmlPayload, "printing-a4-report", "a4-printable-sheet");
+  hooks.forEach(function (h) {
+    window[h[0]] = function (argHtml) {
+      var payload = (typeof argHtml === "string" && argHtml.indexOf("<") !== -1) ? argHtml : "";
+      saveAndOpenMasufaPdf(h[1], payload, h[2]);
     };
   });
 })();
