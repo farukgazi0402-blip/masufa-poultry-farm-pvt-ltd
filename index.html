@@ -352,6 +352,27 @@
         .masufa-drop-in { animation: masuFaDropIn 900ms cubic-bezier(.2,.8,.25,1) both; }
         @keyframes authButtonSpin { to { transform: rotate(360deg); } }
         .auth-loading-spinner { display:inline-block; width:18px; height:18px; border:3px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:authButtonSpin .7s linear infinite; vertical-align:middle; }
+    
+        /* Center empty sales message cleanly on screen */
+        #sales-list-container:has(.sales-empty-center) {
+            min-height: calc(100dvh - 300px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .sales-empty-center {
+            width: 100%;
+            min-height: calc(100dvh - 300px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            font-size: 14px;
+            font-weight: 800;
+            color: #64748b;
+            padding: 24px 12px;
+        }
+
     </style>
     <script src="cordova.js"></script>
 </head>
@@ -737,10 +758,20 @@
                 <button onclick="goBack()" aria-label="Back" class="absolute left-0.5 p-1.5 text-slate-800 hover:text-slate-950 active:scale-90 transition">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                 </button>
-                <h2 id="detail-batch-title" class="font-display font-extrabold text-sm sm:text-lg text-slate-900 uppercase leading-tight text-center px-20 break-words">BATCH-01 SHED A</h2>
-                <span id="detail-batch-status-badge" class="absolute right-1 px-2.5 py-1 rounded-xl text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-900">
-                    ACTIVE
-                </span>
+                <h2 id="detail-batch-title" class="font-display font-extrabold text-sm sm:text-lg text-slate-900 uppercase leading-tight text-center px-24 break-words">BATCH-01 SHED A</h2>
+                <div class="absolute right-1 flex items-center gap-1">
+                    <span id="detail-batch-status-badge" class="px-2 py-1 rounded-xl text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-900">
+                        ACTIVE
+                    </span>
+                    <button type="button" onclick="openBatchFullSummaryA4Pdf()" aria-label="Generate Full Batch PDF Report" title="Full Batch PDF Report"
+                        class="px-2 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 flex items-center gap-0.5 text-[10px] font-extrabold uppercase shrink-0 active:scale-95 transition">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 14h6m-6 3h4"/>
+                        </svg>
+                        <span>PDF</span>
+                    </button>
+                </div>
             </div>
 
             <!-- TOP SUMMARY CARDS & PER-DAY FEED CONSUMPTION CHART FOR THIS BATCH -->
@@ -840,7 +871,7 @@
             <div class="grid grid-cols-3 gap-[4px]">
                 <div onclick="openSupplierDueFullPage()" class="cursor-pointer bento-card p-2.5 bg-gradient-to-br from-rose-50 to-white border-b-[3px] border-b-rose-300 active:scale-[0.98] transition">
                     <div class="flex items-center justify-between gap-1">
-                        <span class="text-[10px] font-extrabold uppercase text-rose-800 block">DUE (PABE)</span>
+                        <span class="text-[10px] font-extrabold uppercase text-rose-800 block">TOTAL EXPENSE</span>
                         <span class="text-[9px] font-extrabold uppercase text-rose-700">→</span>
                     </div>
                     <div id="sup-stat-due-pabe" class="text-sm sm:text-lg font-display font-black text-rose-700 mt-0.5">₹0</div>
@@ -850,7 +881,7 @@
                     <div id="sup-stat-paid" class="text-sm sm:text-lg font-display font-black text-emerald-700 mt-0.5">₹0</div>
                 </div>
                 <div class="bento-card p-2.5 bg-gradient-to-br from-amber-50 to-white border-b-[3px] border-b-amber-300">
-                    <span class="text-[10px] font-extrabold uppercase text-amber-900 block">BAKI DUE</span>
+                    <span class="text-[10px] font-extrabold uppercase text-amber-900 block">DUE</span>
                     <div id="sup-stat-baki" class="text-sm sm:text-lg font-display font-black text-slate-900 mt-0.5">₹0</div>
                 </div>
             </div>
@@ -858,21 +889,23 @@
             <div class="bento-card p-2.5 bg-gradient-to-r from-sky-50/75 via-white to-emerald-50/65 border border-slate-200/80 space-y-1.5">
                 <div class="flex items-center justify-between gap-1.5">
                     <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-800 shrink-0">DATE RANGE REPORT</span>
-                    <div class="flex items-center gap-1 shrink-0">
-                        <button type="button" id="sup-preset-TODAY" onclick="applySupplierDatePreset('TODAY')" class="sup-preset-btn px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[9.5px] font-extrabold uppercase text-slate-800">TODAY</button>
-                        <button type="button" id="sup-preset-LAST_WEEK" onclick="applySupplierDatePreset('LAST_WEEK')" class="sup-preset-btn px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[9.5px] font-extrabold uppercase text-slate-800">LAST WEEK</button>
-                        <button type="button" id="sup-preset-ALL" onclick="clearSupplierDateRange()" class="sup-preset-btn px-2 py-0.5 rounded-lg bg-teal-100 border border-teal-300 text-[9.5px] font-extrabold uppercase text-teal-950">ALL</button>
-                        <button type="button" onclick="openSupplierDateRangeA4Pdf()" aria-label="Generate A4 PDF Report" title="A4 PDF Report"
-                            class="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 flex items-center gap-0.5 text-[9.5px] font-extrabold uppercase active:scale-95 transition">
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 14h6m-6 3h4"/>
-                            </svg>
-                            <span>PDF</span>
-                        </button>
-                    </div>
+                    <button type="button" onclick="openSupplierDateRangeA4Pdf()" aria-label="Generate A4 PDF Report" title="A4 PDF Report"
+                        class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 flex items-center gap-1 text-[10px] font-extrabold uppercase active:scale-95 transition shrink-0">
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 14h6m-6 3h4"/>
+                        </svg>
+                        <span>PDF</span>
+                    </button>
                 </div>
-                <div class="grid grid-cols-2 gap-1.5">
+                <div class="grid grid-cols-5 gap-1">
+                    <button type="button" id="sup-preset-TODAY" onclick="applySupplierDatePreset('TODAY')" class="sup-preset-btn py-1.5 px-1 rounded-lg bg-white border border-slate-200 text-[9px] font-extrabold uppercase text-slate-800 truncate">TODAY</button>
+                    <button type="button" id="sup-preset-LAST_WEEK" onclick="applySupplierDatePreset('LAST_WEEK')" class="sup-preset-btn py-1.5 px-1 rounded-lg bg-white border border-slate-200 text-[9px] font-extrabold uppercase text-slate-800 truncate">LAST WEEK</button>
+                    <button type="button" id="sup-preset-THIS_MONTH" onclick="applySupplierDatePreset('THIS_MONTH')" class="sup-preset-btn py-1.5 px-1 rounded-lg bg-white border border-slate-200 text-[9px] font-extrabold uppercase text-slate-800 truncate">THIS MONTH</button>
+                    <button type="button" id="sup-preset-ALL" onclick="clearSupplierDateRange()" class="sup-preset-btn py-1.5 px-1 rounded-lg bg-teal-100 border border-teal-300 text-[9px] font-extrabold uppercase text-teal-950 truncate">ALL</button>
+                    <button type="button" id="sup-preset-CUSTOM" onclick="toggleSupplierCustomDateBox()" class="sup-preset-btn py-1.5 px-1 rounded-lg bg-white border border-slate-200 text-[9px] font-extrabold uppercase text-slate-800 truncate">CUSTOM</button>
+                </div>
+                <div id="sup-custom-date-box" class="hidden grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-200/70">
                     <div>
                         <label class="block text-[9.5px] font-extrabold text-slate-600 uppercase mb-0.5">FROM DATE</label>
                         <input type="date" id="sup-range-from" onchange="onManualSupplierDateChange()" oninput="onManualSupplierDateChange()" class="w-full px-2 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold">
@@ -893,9 +926,19 @@
             </div>
 
             <div class="bento-card p-2.5 bg-white space-y-[5px]">
-                <div class="flex items-center justify-between gap-2">
-                    <h3 class="font-display font-extrabold text-xs sm:text-sm text-slate-900 uppercase">DATE-WISE FEED & CHICKS REPORT</h3>
-                    <span id="feed-supplier-purchase-count" class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-950 text-[10px] font-extrabold uppercase">0 DATES</span>
+                <div class="flex items-center justify-between gap-1.5">
+                    <h3 class="font-display font-extrabold text-xs sm:text-sm text-slate-900 uppercase truncate">DATE-WISE FEED & CHICKS REPORT</h3>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <span id="feed-supplier-purchase-count" class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-950 text-[10px] font-extrabold uppercase">0 DATES</span>
+                        <button type="button" onclick="openSupplierSubReportPdf()" aria-label="Generate Report PDF" title="PDF"
+                            class="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 flex items-center gap-0.5 text-[10px] font-extrabold uppercase active:scale-95 transition">
+                            <span>PDF</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button type="button" id="sup-subtab-PURCHASE" onclick="switchSupplierSubTab('PURCHASE')" class="py-1.5 px-2 rounded-xl bg-teal-100 text-teal-950 border border-teal-300 text-[10.5px] font-extrabold uppercase text-center">PURCHASE REPORT</button>
+                    <button type="button" id="sup-subtab-PAYMENT" onclick="switchSupplierSubTab('PAYMENT')" class="py-1.5 px-2 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 text-[10.5px] font-extrabold uppercase text-center">PAYMENT REPORT</button>
                 </div>
                 <div id="feed-supplier-purchases-list" class="space-y-[4px]"></div>
             </div>
@@ -1739,7 +1782,16 @@
                 </div>
                 <div>
                     <label class="block text-[11px] font-extrabold text-slate-700 uppercase mb-0.5">QUANTITY (OPTIONAL)</label>
-                    <input type="text" id="inp-exp-qty" placeholder="e.g. 5 BAGS / 10 KG / 2 VIALS" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <input type="number" step="any" min="0" id="inp-exp-qty" oninput="syncExpenseCombinedQty()" placeholder="e.g. 500" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
+                        <select id="inp-exp-qty-unit" onchange="syncExpenseCombinedQty()" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold uppercase">
+                            <option value="KG">KG</option>
+                            <option value="GM" selected>GM</option>
+                            <option value="LTR">LTR</option>
+                            <option value="ML">ML</option>
+                            <option value="NOS">NOS (NUMBER)</option>
+                        </select>
+                    </div>
                 </div>
                 <div>
                     <label class="block text-[11px] font-extrabold text-slate-700 uppercase mb-0.5">PURPOSE / NOTES</label>
@@ -2020,16 +2072,22 @@
 
             <!-- Edit Consumption Form -->
             <form id="feedlog-edit-consumption" onsubmit="saveEditedFeedLog(event)" class="hidden space-y-[5px]">
-                <div>
-                    <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-0.5">DATE *</label>
-                    <input type="date" id="edit-fcons-date" required class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
+                <div class="grid grid-cols-2 gap-[5px]">
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-0.5">DATE *</label>
+                        <input type="date" id="edit-fcons-date" required class="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-0.5">MORTALITY (DEAD BIRDS)</label>
+                        <input type="number" min="0" id="edit-fcons-mortality" placeholder="0" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
+                    </div>
                 </div>
                 <div>
                     <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-0.5">CONSUMED FEED (KG) *</label>
                     <input type="number" step="0.1" min="0.1" id="edit-fcons-kg" required class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
                 </div>
                 <div>
-                    <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-0.5">NOTES</label>
+                    <label class="block text-[10px] font-extrabold text-slate-700 uppercase mb-0.5">NOTES / REASON</label>
                     <input type="text" id="edit-fcons-notes" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
                 </div>
                 <div class="flex gap-1.5 pt-1">
@@ -4414,7 +4472,7 @@ function renderBatchDetailsPage() {
                         batchId: document.getElementById('inp-exp-batch').value,
                         supplier: chosenSupplier,
                         amount: amt,
-                        quantity: (document.getElementById('inp-exp-qty')?.value || '').trim().toUpperCase(),
+                        quantity: buildExpenseFormattedQty(),
                         notes: document.getElementById('inp-exp-notes').value.trim().toUpperCase() || 'FARM EXPENSE'
                     });
                     saveData();
@@ -4588,8 +4646,13 @@ function renderBatchDetailsPage() {
 
             if (collectionName === 'feedConsumption') {
                 const kgVal = typeof item.kg === 'number' ? item.kg : Math.round(Number(item.bags) * BAG_WEIGHT_KG);
-                titleEl.textContent = `${batchLabel} • ${kgVal} KG`;
+                const mortTotalForDay = (appData.mortalities || [])
+                    .filter(m => m.batchId === item.batchId && m.date === item.date)
+                    .reduce((s, m) => s + (Number(m.count) || 0), 0);
+                titleEl.textContent = `${batchLabel} • ${kgVal} KG • MORT: ${mortTotalForDay}`;
                 document.getElementById('edit-fcons-date').value = item.date || getTodayISO();
+                const mortInp = document.getElementById('edit-fcons-mortality');
+                if (mortInp) mortInp.value = mortTotalForDay;
                 document.getElementById('edit-fcons-kg').value = kgVal;
                 document.getElementById('edit-fcons-notes').value = item.notes || 'DAILY FEED';
                 editConsBox.classList.remove('hidden');
@@ -4630,11 +4693,28 @@ function renderBatchDetailsPage() {
                 const newDate = document.getElementById('edit-fcons-date').value || getTodayISO();
                 const newKg = Number(document.getElementById('edit-fcons-kg').value);
                 if (!newKg || newKg <= 0) return;
+                var oldDate = item.date;
+                var mortInpVal = document.getElementById('edit-fcons-mortality');
+                var newMortCount = mortInpVal ? Math.max(0, parseInt(mortInpVal.value, 10) || 0) : null;
                 item.date = newDate;
                 item.kg = newKg;
                 item.bags = +(newKg / BAG_WEIGHT_KG).toFixed(3);
                 item.notes = (document.getElementById('edit-fcons-notes').value || 'DAILY FEED').trim().toUpperCase();
                 selectedChartDate = newDate;
+                if (newMortCount !== null && Array.isArray(appData.mortalities)) {
+                    appData.mortalities = appData.mortalities.filter(function (m) {
+                        return !(m.batchId === item.batchId && (m.date === oldDate || m.date === newDate));
+                    });
+                    if (newMortCount > 0) {
+                        appData.mortalities.unshift({
+                            id: 'M' + Date.now(),
+                            batchId: item.batchId,
+                            date: newDate,
+                            count: newMortCount,
+                            reason: item.notes || 'DAILY ENTRY'
+                        });
+                    }
+                }
             } else {
                 const newDate = document.getElementById('edit-fbuy-date').value || getTodayISO();
                 const newType = document.getElementById('edit-fbuy-type').value;
@@ -8851,7 +8931,7 @@ window.addEventListener('storage', (ev) => {
 
 
 <script>
-// ==================== MASUFA POULTRY FARM PVT. LTD. — OVERLAP-FREE A4 PDF ENGINE ====================
+// ==================== MASUFA POULTRY FARM PVT. LTD. — PREMIUM DUAL A4 PDF ENGINE ====================
 (function () {
   var HELV_W = {
     " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
@@ -8864,12 +8944,10 @@ window.addEventListener('storage', (ev) => {
 
   function safeAscii(raw) {
     return String(raw == null ? "" : raw)
-      .replace(/\u20B9/g, "Rs. ")
       .replace(/₹/g, "Rs. ")
-      .replace(/\u00B7/g, " - ")
       .replace(/•/g, " - ")
       .replace(/→/g, " -> ")
-      .replace(/[\u2013\u2014]/g, "-")
+      .replace(/[–—]/g, "-")
       .replace(/[^\x20-\x7E]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
@@ -8892,16 +8970,15 @@ window.addEventListener('storage', (ev) => {
   function wrapText(text, size, maxW, bold) {
     var clean = safeAscii(text);
     if (!clean) return [""];
-    var safeW = Math.max(24, maxW);
+    var safeW = Math.max(20, maxW);
     var words = clean.split(" ");
     var lines = [];
     var cur = "";
     for (var i = 0; i < words.length; i++) {
       var w = words[i];
       if (!cur) {
-        if (textWidth(w, size, bold) <= safeW) {
-          cur = w;
-        } else {
+        if (textWidth(w, size, bold) <= safeW) cur = w;
+        else {
           var part = "";
           for (var c = 0; c < w.length; c++) {
             var nextP = part + w[c];
@@ -8912,19 +8989,41 @@ window.addEventListener('storage', (ev) => {
         }
       } else {
         var cand = cur + " " + w;
-        if (textWidth(cand, size, bold) <= safeW) {
-          cur = cand;
-        } else {
-          lines.push(cur);
-          cur = w;
-        }
+        if (textWidth(cand, size, bold) <= safeW) cur = cand;
+        else { lines.push(cur); cur = w; }
       }
     }
     if (cur) lines.push(cur);
     return lines.length ? lines : [""];
   }
 
-  function getFarmInfo() {
+  function numberToIndianWords(num) {
+    var n = Math.round(Math.abs(Number(num) || 0));
+    if (n === 0) return "Zero Rupees Only";
+    var ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+      "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+    var tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+    function twoDigits(x) {
+      if (x < 20) return ones[x];
+      return tens[Math.floor(x / 10)] + (x % 10 ? " " + ones[x % 10] : "");
+    }
+    function threeDigits(x) {
+      var h = Math.floor(x / 100);
+      var r = x % 100;
+      return (h ? ones[h] + " Hundred " : "") + (r ? twoDigits(r) : "");
+    }
+    var out = "";
+    var crore = Math.floor(n / 10000000); n %= 10000000;
+    var lakh = Math.floor(n / 100000); n %= 100000;
+    var thousand = Math.floor(n / 1000); n %= 1000;
+    if (crore) out += twoDigits(crore) + " Crore ";
+    if (lakh) out += twoDigits(lakh) + " Lakh ";
+    if (thousand) out += twoDigits(thousand) + " Thousand ";
+    if (n) out += threeDigits(n);
+    return out.trim() + " Rupees Only";
+  }
+
+  function getFarmHeaderInfo() {
     var st = (window.appData && appData.settings) || {};
     var name = safeAscii(st.farmName || "MaSuFa Poultry Farm Pvt. Ltd.");
     if (!name || /MOBICARE/i.test(name)) name = "MaSuFa Poultry Farm Pvt. Ltd.";
@@ -8932,181 +9031,11 @@ window.addEventListener('storage', (ev) => {
     return {
       farmName: name,
       address: "KharddaSinga, Swarupnagar, West Bengal",
-      contact: "Contact: " + phone
+      contact: "Ph: " + phone
     };
   }
 
-  function collectStructuredReport(reportHtml, label) {
-    var info = getFarmInfo();
-    var host = document.createElement("div");
-    host.innerHTML = reportHtml || "";
-
-    var headers = [];
-    var rows = [];
-    var tables = host.querySelectorAll("table");
-
-    if (tables.length > 0) {
-      var firstThs = tables[0].querySelectorAll("thead th");
-      if (firstThs.length > 0) {
-        headers = Array.from(firstThs).map(function (th) { return safeAscii(th.textContent); });
-      }
-      tables.forEach(function (tbl) {
-        tbl.querySelectorAll("tbody tr").forEach(function (tr) {
-          var cells = Array.from(tr.querySelectorAll("td")).map(function (td) {
-            return safeAscii(td.innerText || td.textContent);
-          });
-          if (cells.length) rows.push(cells);
-        });
-      });
-    }
-
-    if (!rows.length) {
-      var activeSec = document.querySelector(".app-page:not(.hidden)");
-      if (activeSec) {
-        activeSec.querySelectorAll("#batch-details-lines-card > div").forEach(function (d) {
-          var txt = safeAscii(d.innerText || d.textContent);
-          if (txt) rows.push([txt]);
-        });
-      }
-    }
-
-    if (!headers.length) {
-      var maxCols = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 1);
-      headers = maxCols === 1 ? ["REPORT DETAILS"] : Array.from({ length: maxCols }, function (_, i) { return "COL " + (i + 1); });
-    }
-
-    var metaParts = [];
-    host.querySelectorAll("div").forEach(function (d) {
-      if (d.children.length === 0) {
-        var t = safeAscii(d.textContent);
-        if (t && t.length < 120 && !/MOBICARE/i.test(t) && t !== info.farmName && metaParts.indexOf(t) === -1) {
-          metaParts.push(t);
-        }
-      }
-    });
-
-    return {
-      farmName: info.farmName,
-      address: info.address,
-      contact: info.contact,
-      reportTitle: safeAscii(label || "MASUFA A4 REPORT"),
-      metaLine: metaParts.slice(0, 3).join("  |  "),
-      headers: headers,
-      rows: rows
-    };
-  }
-
-  function buildMasufaA4PdfBlob(reportHtml, label) {
-    var data = collectStructuredReport(reportHtml, label);
-    var pageW = 595.28;
-    var pageH = 841.89;
-    var marginX = 28;
-    var marginTop = 28;
-    var marginBottom = 34;
-    var innerW = pageW - marginX * 2;
-
-    var toY = function (topY) { return (pageH - topY).toFixed(2); };
-    var pages = [];
-    var ops = [];
-    var y = marginTop;
-    var pageNo = 1;
-
-    var rect = function (x, topY, w, h, fill, stroke, sw) {
-      ops.push("q");
-      if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
-      if (stroke) {
-        ops.push((sw || 0.7) + " w");
-        ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG");
-      }
-      ops.push(x.toFixed(2) + " " + toY(topY + h) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
-      if (fill && stroke) ops.push("B"); else if (fill) ops.push("f"); else if (stroke) ops.push("S");
-      ops.push("Q");
-    };
-
-    var textClip = function (str, x, topY, w, h, size, bold, rgb, align) {
-      var lines = wrapText(str, size, w - 6, bold);
-      var lineH = size + 3;
-      var startY = topY + size + 1;
-      ops.push("q");
-      ops.push(x.toFixed(2) + " " + toY(topY + h) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re W n");
-      for (var i = 0; i < lines.length; i++) {
-        var ln = lines[i];
-        var tw = textWidth(ln, size, bold);
-        var tx = x + 3;
-        if (align === "right") tx = x + w - 3 - tw;
-        else if (align === "center") tx = x + (w - tw) / 2;
-        ops.push("BT " + (bold ? "/F2" : "/F1") + " " + size + " Tf " + rgb[0] + " " + rgb[1] + " " + rgb[2] + " rg " + tx.toFixed(2) + " " + toY(startY + i * lineH) + " Td (" + pdfEscape(ln) + ") Tj ET");
-      }
-      ops.push("Q");
-    };
-
-    var colCount = Math.max(1, data.headers.length);
-    var colW = innerW / colCount;
-
-    var drawPageHeader = function () {
-      rect(marginX, y, innerW, 56, [0.04, 0.36, 0.34], [0.04, 0.36, 0.34], 1);
-      textClip(data.farmName, marginX + 8, y + 6, innerW - 150, 22, 13, true, [1, 1, 1], "left");
-      textClip(data.address + "  |  " + data.contact, marginX + 8, y + 29, innerW - 16, 20, 8.5, false, [0.9, 0.99, 0.97], "left");
-      textClip("PAGE " + pageNo, pageW - marginX - 74, y + 8, 66, 18, 8.5, true, [1, 1, 1], "right");
-      y += 64;
-
-      if (data.reportTitle || data.metaLine) {
-        var subText = data.reportTitle + (data.metaLine ? "  |  " + data.metaLine : "");
-        var subLines = wrapText(subText, 8.5, innerW - 12, true);
-        var subH = Math.max(20, subLines.length * 11.5 + 6);
-        rect(marginX, y, innerW, subH, [0.93, 0.98, 0.96], [0.65, 0.88, 0.82], 0.7);
-        textClip(subText, marginX + 4, y + 2, innerW - 8, subH - 4, 8.5, true, [0.04, 0.35, 0.31], "left");
-        y += subH + 6;
-      }
-
-      var headLines = data.headers.map(function (h) { return wrapText(h, 8, colW - 6, true); });
-      var headMax = headLines.reduce(function (m, a) { return Math.max(m, a.length); }, 1);
-      var headH = Math.max(22, headMax * 11 + 6);
-      rect(marginX, y, innerW, headH, [0.89, 0.95, 0.99], [0.55, 0.65, 0.76], 0.8);
-      for (var c = 0; c < colCount; c++) {
-        var cx = marginX + c * colW;
-        if (c > 0) rect(cx, y, 0.6, headH, [0.55, 0.65, 0.76], null, 0);
-        textClip(data.headers[c] || "", cx, y + 2, colW, headH - 4, 8, true, [0.06, 0.12, 0.22], "center");
-      }
-      y += headH;
-    };
-
-    drawPageHeader();
-
-    for (var r = 0; r < data.rows.length; r++) {
-      var row = data.rows[r];
-      var wrappedCells = [];
-      var maxL = 1;
-      for (var c = 0; c < colCount; c++) {
-        var wl = wrapText(row[c] || "", 8, colW - 6, false);
-        wrappedCells.push(wl);
-        if (wl.length > maxL) maxL = wl.length;
-      }
-      var rowH = Math.max(20, maxL * 11 + 7);
-
-      if (y + rowH > pageH - marginBottom) {
-        pages.push(ops.join("\n") + "\n");
-        pageNo += 1;
-        ops = [];
-        y = marginTop;
-        drawPageHeader();
-      }
-
-      if (r % 2 === 1) rect(marginX, y, innerW, rowH, [0.97, 0.98, 0.99], null, 0);
-      rect(marginX, y, innerW, rowH, null, [0.78, 0.83, 0.89], 0.6);
-
-      for (var c2 = 0; c2 < colCount; c2++) {
-        var cx2 = marginX + c2 * colW;
-        if (c2 > 0) rect(cx2, y, 0.6, rowH, [0.78, 0.83, 0.89], null, 0);
-        var cellStr = wrappedCells[c2].join(" ");
-        var align = c2 === 0 ? "center" : (c2 === colCount - 1 ? "right" : "left");
-        textClip(cellStr, cx2, y + 2, colW, rowH - 4, 8, c2 === colCount - 1, [0.08, 0.12, 0.2], align);
-      }
-      y += rowH;
-    }
-
-    pages.push(ops.join("\n") + "\n");
-
+  function buildPdfFromOps(pagesOps, pageW, pageH) {
     var objs = [];
     var addObj = function (b) { objs.push(b); return objs.length; };
     var catId = addObj("");
@@ -9114,9 +9043,9 @@ window.addEventListener('storage', (ev) => {
     var f1Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
     var f2Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
     var pageIds = [];
-    for (var p = 0; p < pages.length; p++) {
-      var stStr = pages[p];
-      var cId = addObj("<< /Length " + stStr.length + " >>\nstream\n" + stStr + "endstream");
+    for (var p = 0; p < pagesOps.length; p++) {
+      var st = pagesOps[p];
+      var cId = addObj("<< /Length " + st.length + " >>\nstream\n" + st + "endstream");
       var pId = addObj("<< /Type /Page /Parent " + pagesId + " 0 R /MediaBox [0 0 " + pageW + " " + pageH + "] /Resources << /Font << /F1 " + f1Id + " 0 R /F2 " + f2Id + " 0 R >> >> /Contents " + cId + " 0 R >>");
       pageIds.push(pId);
     }
@@ -9139,10 +9068,9 @@ window.addEventListener('storage', (ev) => {
     return new Blob([bytes], { type: "application/pdf" });
   }
 
-  async function saveAndOpenMasufaPdf(fileName, htmlStr, label) {
+  async function saveAndOpenBlob(fileName, blob) {
     var safeName = String(fileName || "MaSuFa_Report.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
     if (!safeName.toLowerCase().endsWith(".pdf")) safeName += ".pdf";
-    var blob = buildMasufaA4PdfBlob(htmlStr, label);
 
     if (window.cordova && window.cordova.file && window.resolveLocalFileSystemURL) {
       var dirs = [
@@ -9197,22 +9125,318 @@ window.addEventListener('storage', (ev) => {
     setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
   }
 
-  var hooks = [
-    ["triggerSingleA4Print", "MaSuFa_A4_Report.pdf", "A4 REPORT"],
-    ["printBatchGrowingChargePdf", "MaSuFa_Growing_Charge.pdf", "GROWING CHARGE"],
-    ["openBatchHistoryA4Pdf", "MaSuFa_Batch_History.pdf", "BATCH HISTORY"],
-    ["openFeedLogPdfPopup", "MaSuFa_Feed_Log.pdf", "FEED LOG"],
-    ["openSupplierDueFullPagePdf", "MaSuFa_Supplier_Due.pdf", "SUPPLIER DUE"],
-    ["openSingleSupplierA4Pdf", "MaSuFa_Supplier_Ledger.pdf", "SUPPLIER LEDGER"],
-    ["downloadOrShareA4ReportPdf", "MaSuFa_Report.pdf", "FARM REPORT"]
-  ];
-
-  hooks.forEach(function (h) {
-    window[h[0]] = function (argHtml) {
-      var payload = (typeof argHtml === "string" && argHtml.indexOf("<") !== -1) ? argHtml : "";
-      saveAndOpenMasufaPdf(h[1], payload, h[2]);
+  function makeHelpers(opsRef, pageH) {
+    var toY = function (topY) { return (pageH - topY).toFixed(2); };
+    var rect = function (x, topY, w, h, fill, stroke, sw) {
+      var ops = opsRef();
+      ops.push("q");
+      if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
+      if (stroke) {
+        ops.push((sw || 0.7) + " w");
+        ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG");
+      }
+      ops.push(x.toFixed(2) + " " + toY(topY + h) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
+      if (fill && stroke) ops.push("B"); else if (fill) ops.push("f"); else if (stroke) ops.push("S");
+      ops.push("Q");
     };
-  });
+    var textClip = function (str, x, topY, w, h, size, bold, rgb, align) {
+      var ops = opsRef();
+      var lines = wrapText(str, size, w - 6, bold);
+      var lineH = size + 2.8;
+      var startY = topY + size + 1;
+      ops.push("q");
+      ops.push(x.toFixed(2) + " " + toY(topY + h) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re W n");
+      for (var i = 0; i < lines.length; i++) {
+        var ln = lines[i];
+        var tw = textWidth(ln, size, bold);
+        var tx = x + 3;
+        if (align === "right") tx = x + w - 3 - tw;
+        else if (align === "center") tx = x + (w - tw) / 2;
+        ops.push("BT " + (bold ? "/F2" : "/F1") + " " + size + " Tf " + rgb[0] + " " + rgb[1] + " " + rgb[2] + " rg " + tx.toFixed(2) + " " + toY(startY + i * lineH) + " Td (" + pdfEscape(ln) + ") Tj ET");
+      }
+      ops.push("Q");
+    };
+    return { rect: rect, textClip: textClip };
+  }
+
+  // 1. TOP FULL BATCH SUMMARY PDF (Premium Multi-Color A4 + Profit/Loss in Words)
+  window.openBatchFullSummaryA4Pdf = function () {
+    var batchId = window.selectedBatchIdForDetails;
+    var batch = (window.appData && appData.batches || []).find(function (b) { return b.id === batchId; }) || (window.appData && appData.batches && appData.batches[0]);
+    if (!batch) {
+      if (typeof showToast === "function") showToast("NO BATCH SELECTED");
+      return;
+    }
+
+    var m = typeof getBatchMetrics === "function" ? getBatchMetrics(batch) : {
+      placed: batch.initialChicks || 0, dead: 0, mortalityPct: "0.00", liveBirds: batch.initialChicks || 0,
+      livePct: "100.00", soldBirds: 0, soldPct: "0.00", soldWeightKg: 0, avgBodyWeightKg: "0.000",
+      feedSentBags: 0, feedSentKg: 0, feedEatenBags: 0, feedEatenKg: 0, avgFeedPerBirdKg: "0.00",
+      avgFeedPerBirdGrams: 0, shedStockBags: 0, shedStockKg: 0, fcr: "N/A", cfcr: "N/A",
+      revenue: 0, avgSalePricePerBird: 0, avgSaleRatePerKg: "0.00", totalBatchCost: 0, batchProfit: 0
+    };
+    var ageDays = typeof getBatchAgeDays === "function" ? getBatchAgeDays(batch) : 1;
+    var info = getFarmHeaderInfo();
+    var pageW = 595.28, pageH = 841.89, mx = 26, y = 26, innerW = pageW - mx * 2;
+    var pages = [], ops = [];
+    var hlp = makeHelpers(function () { return ops; }, pageH);
+
+    // Premium Indigo-Teal-Amber Banner
+    hlp.rect(mx, y, innerW, 64, [0.07, 0.25, 0.45], [0.07, 0.25, 0.45], 1);
+    hlp.rect(mx, y + 60, innerW, 4, [0.95, 0.65, 0.14], null, 0);
+    hlp.textClip(info.farmName, mx + 10, y + 7, innerW - 140, 24, 13.5, true, [1, 1, 1], "left");
+    hlp.textClip(info.address + " | " + info.contact, mx + 10, y + 33, innerW - 20, 20, 8.5, false, [0.85, 0.94, 1], "left");
+    hlp.textClip(safeAscii(batch.name) + " (" + safeAscii(batch.status) + ")", pageW - mx - 135, y + 9, 125, 20, 9, true, [1, 0.9, 0.5], "right");
+    y += 74;
+
+    // 4 Colored KPI Cards (Age, Live, Dead, Sold)
+    var kpiW = (innerW - 18) / 4;
+    var kpis = [
+      ["BIRD AGE", ageDays + " DAYS", [1, 0.96, 0.85], [0.95, 0.65, 0.15], [0.55, 0.27, 0.02]],
+      ["LIVE BIRDS", String(m.liveBirds), [0.92, 0.99, 0.96], [0.06, 0.65, 0.45], [0.02, 0.42, 0.28]],
+      ["DEAD", String(m.dead), [1, 0.93, 0.95], [0.9, 0.25, 0.42], [0.62, 0.08, 0.22]],
+      ["SOLD", String(m.soldBirds), [0.93, 0.95, 1], [0.28, 0.38, 0.88], [0.14, 0.2, 0.58]]
+    ];
+    for (var i = 0; i < kpis.length; i++) {
+      var kx = mx + i * (kpiW + 6);
+      hlp.rect(kx, y, kpiW, 46, kpis[i][2], kpis[i][3], 1);
+      hlp.textClip(kpis[i][0], kx + 4, y + 5, kpiW - 8, 15, 7.5, true, kpis[i][4], "center");
+      hlp.textClip(kpis[i][1], kx + 4, y + 22, kpiW - 8, 20, 12, true, [0.07, 0.1, 0.18], "center");
+    }
+    y += 56;
+
+    // Full Batch Details Table (Alternating Soft Tint Rows)
+    var detailRows = [
+      ["Batch Name & Shed", batch.name],
+      ["Chick Placement Date", typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(batch.date) : batch.date],
+      ["Current Bird Age", ageDays + (ageDays === 1 ? " Day" : " Days")],
+      ["Total Chicks Placed", m.placed + " Birds (@ Rs. " + batch.chickRate + "/Chick)"],
+      ["Total Mortality & %", m.dead + " Birds (" + m.mortalityPct + "%)"],
+      ["Live Birds Balance & %", m.liveBirds + " Birds (" + m.livePct + "%)"],
+      ["Total Birds Sold & %", m.soldBirds + " Birds (" + m.soldPct + "%)"],
+      ["Total Sold Weight (Kg)", m.soldWeightKg + " Kg"],
+      ["Average Body Weight / Bird", m.avgBodyWeightKg + " Kg / Bird"],
+      ["Total Feed Bought for Batch", m.feedSentBags + " Bags (" + m.feedSentKg + " Kg)"],
+      ["Total Feed Eaten", m.feedEatenBags + " Bags (" + m.feedEatenKg + " Kg)"],
+      ["Feed Eaten Per Bird", m.avgFeedPerBirdKg + " Kg (" + m.avgFeedPerBirdGrams + " g) / Bird"],
+      ["Feed Stock Remaining", m.shedStockBags + " Bags (" + m.shedStockKg + " Kg)"],
+      ["Feed Conversion Ratio (FCR)", String(m.fcr)],
+      ["Corrected FCR (CFCR)", String(m.cfcr)],
+      ["Total Sales Revenue", "Rs. " + Math.round(m.revenue).toLocaleString("en-IN")],
+      ["Selling Price Per Bird", "Rs. " + m.avgSalePricePerBird + " / Bird (Avg Rs. " + m.avgSaleRatePerKg + "/Kg)"],
+      ["Total Batch Cost (Chicks+Feed+Exp)", "Rs. " + Math.round(m.totalBatchCost).toLocaleString("en-IN")],
+      ["Net Batch Profit / Loss", (m.batchProfit < 0 ? "-" : "") + "Rs. " + Math.round(Math.abs(m.batchProfit)).toLocaleString("en-IN")]
+    ];
+
+    var labelW = innerW * 0.56;
+    var valW = innerW - labelW;
+    for (var r = 0; r < detailRows.length; r++) {
+      var isLast = r === detailRows.length - 1;
+      var rh = isLast ? 26 : 21;
+      var bg = isLast
+        ? (m.batchProfit >= 0 ? [0.85, 0.98, 0.92] : [1, 0.88, 0.9])
+        : (r % 2 === 0 ? [1, 1, 1] : [0.96, 0.98, 1]);
+      var fg = isLast ? (m.batchProfit >= 0 ? [0.02, 0.45, 0.25] : [0.75, 0.08, 0.2]) : [0.08, 0.12, 0.2];
+      hlp.rect(mx, y, innerW, rh, bg, [0.76, 0.83, 0.9], 0.6);
+      hlp.rect(mx + labelW, y, 0.6, rh, [0.76, 0.83, 0.9], null, 0);
+      hlp.textClip(detailRows[r][0], mx + 4, y + 3, labelW - 8, rh - 5, isLast ? 9.5 : 8.5, isLast, [0.15, 0.22, 0.32], "left");
+      hlp.textClip(detailRows[r][1], mx + labelW + 4, y + 3, valW - 8, rh - 5, isLast ? 10 : 8.8, true, fg, "right");
+      y += rh;
+    }
+
+    y += 10;
+    // Profit / Loss in Words Box
+    var isProfit = m.batchProfit >= 0;
+    var wordsLabel = (isProfit ? "NET PROFIT IN WORDS: " : "NET LOSS IN WORDS: ") + numberToIndianWords(m.batchProfit);
+    var wLines = wrapText(wordsLabel, 9.5, innerW - 16, true);
+    var boxH = Math.max(34, wLines.length * 13 + 12);
+    hlp.rect(mx, y, innerW, boxH, isProfit ? [0.91, 0.99, 0.95] : [1, 0.92, 0.93], isProfit ? [0.1, 0.65, 0.42] : [0.86, 0.18, 0.32], 1.1);
+    hlp.textClip(wordsLabel, mx + 6, y + 4, innerW - 12, boxH - 6, 9.5, true, isProfit ? [0.02, 0.45, 0.25] : [0.72, 0.08, 0.2], "left");
+
+    pages.push(ops.join("\n") + "\n");
+    var blob = buildPdfFromOps(pages, pageW, pageH);
+    saveAndOpenBlob("MaSuFa_" + safeAscii(batch.name).replace(/\s+/g, "_") + "_Full_Summary.pdf", blob);
+  };
+
+  // 2. BOTTOM COMPLETE BATCH HISTORY PDF (Strictly Active Tab: DAILY ENTRY / FEED / SALES + Date & Small Time)
+  window.openBatchHistoryA4Pdf = function () {
+    var batchId = window.selectedBatchIdForDetails;
+    var batch = (window.appData && appData.batches || []).find(function (b) { return b.id === batchId; }) || (window.appData && appData.batches && appData.batches[0]);
+    if (!batch) {
+      if (typeof showToast === "function") showToast("NO BATCH SELECTED");
+      return;
+    }
+
+    var activeCat = (window._batchHistoryCat || "DAILY ENTRY").toUpperCase();
+    var info = getFarmHeaderInfo();
+    var bagKg = window.BAG_WEIGHT_KG || 50;
+    var pageW = 595.28, pageH = 841.89, mx = 24, myTop = 24, myBot = 30, innerW = pageW - mx * 2;
+    var pages = [], ops = [], y = myTop, pageNo = 1;
+    var hlp = makeHelpers(function () { return ops; }, pageH);
+
+    var headers = [];
+    var rows = [];
+    var bannerRgb = [0.05, 0.42, 0.39];
+    var headBg = [0.86, 0.97, 0.95];
+
+    if (activeCat === "FEED") {
+      bannerRgb = [0.58, 0.31, 0.04];
+      headBg = [1, 0.95, 0.82];
+      headers = ["DATE / TIME", "MASH & COMPANY", "SUPPLIER", "BAGS", "TOTAL FEED"];
+      var fList = (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; })
+        .sort(function (a, b) { return String(a.date || "").localeCompare(String(b.date || "")); });
+      var runBags = 0;
+      rows = fList.map(function (p) {
+        var bNum = Number(p.bags || 0);
+        runBags = +(runBags + bNum).toFixed(2);
+        var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(p.date) : p.date;
+        var tm = typeof getEntryTime === "function" ? getEntryTime(p) : "";
+        return [dt + "\n(" + tm + ")", safeAscii((p.type || "MASH") + " - " + (p.company || "")), safeAscii(p.supplier || "DIRECT"), bNum + " Bags", runBags + " Bags"];
+      }).reverse();
+    } else if (activeCat === "SALES") {
+      bannerRgb = [0.16, 0.24, 0.62];
+      headBg = [0.89, 0.92, 1];
+      headers = ["DATE / TIME", "CUSTOMER", "BIRDS", "WEIGHT & RATE", "AMOUNT"];
+      var sList = (appData.sales || []).filter(function (s) { return s.batchId === batch.id; })
+        .sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); });
+      rows = sList.map(function (s) {
+        var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(s.date) : s.date;
+        var tm = typeof getEntryTime === "function" ? getEntryTime(s) : "";
+        return [
+          dt + "\n(" + tm + ")",
+          safeAscii(s.customer),
+          String(s.birds || 0),
+          s.weightKg + " Kg @ Rs." + s.ratePerKg,
+          "Rs. " + Math.round(Number(s.totalAmount || 0)).toLocaleString("en-IN") + " (" + safeAscii(s.status) + ")"
+        ];
+      });
+    } else {
+      activeCat = "DAILY ENTRY";
+      bannerRgb = [0.04, 0.45, 0.42];
+      headBg = [0.85, 0.97, 0.95];
+      headers = ["DATE / TIME", "OPENING", "DAILY MORT.", "TOTAL MORT.", "SALE QTY", "CLOSING", "FEED INTAKE", "BAL. FEED"];
+      var placedTotal = Number(batch.initialChicks) || 0;
+      var dMort = {}, dMortT = {}, dFeed = {}, dFeedT = {}, dSale = {}, dSaleT = {}, dBuy = {};
+      (appData.mortalities || []).filter(function (x) { return x.batchId === batch.id; }).forEach(function (x) {
+        dMort[x.date] = (dMort[x.date] || 0) + (Number(x.count) || 0);
+        dMortT[x.date] = typeof getEntryTime === "function" ? getEntryTime(x) : "";
+      });
+      (appData.feedConsumption || []).filter(function (c) { return c.batchId === batch.id; }).forEach(function (c) {
+        var kgV = typeof c.kg === "number" ? Number(c.kg) : Number(c.bags || 0) * bagKg;
+        dFeed[c.date] = +((dFeed[c.date] || 0) + kgV).toFixed(1);
+        dFeedT[c.date] = typeof getEntryTime === "function" ? getEntryTime(c) : "";
+      });
+      (appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).forEach(function (s) {
+        dSale[s.date] = (dSale[s.date] || 0) + (Number(s.birds) || 0);
+        dSaleT[s.date] = typeof getEntryTime === "function" ? getEntryTime(s) : "";
+      });
+      (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).forEach(function (p) {
+        dBuy[p.date] = +((dBuy[p.date] || 0) + Number(p.bags || 0) * bagKg).toFixed(1);
+      });
+      var dSet = new Set([].concat(Object.keys(dMort), Object.keys(dFeed), Object.keys(dSale), Object.keys(dBuy)));
+      var ascDates = Array.from(dSet).sort();
+      var runOpen = placedTotal, runMort = 0, runStock = 0;
+      var ascRows = ascDates.map(function (dt) {
+        var opB = runOpen;
+        var mB = dMort[dt] || 0; runMort += mB;
+        var sB = dSale[dt] || 0;
+        var clB = Math.max(0, opB - mB - sB);
+        var fIn = dBuy[dt] || 0;
+        var fEat = dFeed[dt] || 0;
+        runStock = Math.max(0, +((runStock + fIn) - fEat).toFixed(1));
+        var gm = opB > 0 ? Math.round((fEat * 1000) / opB) : 0;
+        var tm = dMortT[dt] || dFeedT[dt] || dSaleT[dt] || "";
+        runOpen = clB;
+        return [
+          (typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(dt) : dt) + "\n(" + tm + ")",
+          String(opB),
+          mB + " (" + (opB > 0 ? ((mB / opB) * 100).toFixed(1) : "0.0") + "%)",
+          String(runMort),
+          String(sB),
+          String(clB),
+          fEat + " Kg (" + gm + "g/b)",
+          runStock + " Kg"
+        ];
+      });
+      rows = ascRows.reverse();
+    }
+
+    var colW = innerW / headers.length;
+    var drawHeader = function () {
+      hlp.rect(mx, y, innerW, 48, bannerRgb, bannerRgb, 1);
+      hlp.textClip(info.farmName + " - " + safeAscii(batch.name), mx + 8, y + 6, innerW - 110, 20, 12, true, [1, 1, 1], "left");
+      hlp.textClip(activeCat + " HISTORY REPORT", mx + 8, y + 27, innerW - 16, 17, 8.5, true, [0.95, 0.99, 0.98], "left");
+      hlp.textClip("PAGE " + pageNo, pageW - mx - 76, y + 8, 68, 18, 8.5, true, [1, 1, 1], "right");
+      y += 56;
+
+      hlp.rect(mx, y, innerW, 24, headBg, [0.55, 0.63, 0.72], 0.7);
+      for (var c = 0; c < headers.length; c++) {
+        var cx = mx + c * colW;
+        if (c > 0) hlp.rect(cx, y, 0.6, 24, [0.55, 0.63, 0.72], null, 0);
+        hlp.textClip(headers[c], cx, y + 4, colW, 18, 7.5, true, [0.08, 0.12, 0.2], "center");
+      }
+      y += 24;
+    };
+
+    drawHeader();
+
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      var linesArr = row.map(function (cell, idx) {
+        var parts = String(cell || "").split("\n");
+        var out = [];
+        for (var p = 0; p < parts.length; p++) {
+          var sz = (idx === 0 && p === 1) ? 6.8 : 7.8;
+          var wr = wrapText(parts[p], sz, colW - 6, idx === 0 && p === 0);
+          for (var w = 0; w < wr.length; w++) out.push({ t: wr[w], sz: sz, b: idx === 0 && p === 0 });
+        }
+        return out;
+      });
+      var maxL = linesArr.reduce(function (m, a) { return Math.max(m, a.length); }, 1);
+      var rh = Math.max(24, maxL * 10.5 + 6);
+
+      if (y + rh > pageH - myBot) {
+        pages.push(ops.join("\n") + "\n");
+        pageNo += 1;
+        ops = [];
+        y = myTop;
+        drawHeader();
+      }
+
+      if (r % 2 === 1) hlp.rect(mx, y, innerW, rh, [0.97, 0.98, 0.99], null, 0);
+      hlp.rect(mx, y, innerW, rh, null, [0.78, 0.83, 0.89], 0.6);
+
+      for (var c2 = 0; c2 < headers.length; c2++) {
+        var cx2 = mx + c2 * colW;
+        if (c2 > 0) hlp.rect(cx2, y, 0.6, rh, [0.78, 0.83, 0.89], null, 0);
+        var arr = linesArr[c2];
+        var curY = y + 3;
+        for (var k = 0; k < arr.length; k++) {
+          var item = arr[k];
+          var tw = textWidth(item.t, item.sz, item.b);
+          var align = c2 === 0 ? "center" : (c2 === headers.length - 1 ? "right" : "center");
+          var tx = cx2 + 3;
+          if (align === "right") tx = cx2 + colW - 3 - tw;
+          else if (align === "center") tx = cx2 + (colW - tw) / 2;
+          var rgb = (c2 === 0 && k > 0) ? [0.38, 0.45, 0.55] : [0.08, 0.12, 0.2];
+          ops.push("q " + cx2.toFixed(2) + " " + (pageH - (y + rh)).toFixed(2) + " " + colW.toFixed(2) + " " + rh.toFixed(2) + " re W n BT " + (item.b ? "/F2" : "/F1") + " " + item.sz + " Tf " + rgb[0] + " " + rgb[1] + " " + rgb[2] + " rg " + tx.toFixed(2) + " " + (pageH - (curY + item.sz)).toFixed(2) + " Td (" + pdfEscape(item.t) + ") Tj ET Q");
+          curY += item.sz + 2.8;
+        }
+      }
+      y += rh;
+    }
+
+    if (!rows.length) {
+      hlp.rect(mx, y, innerW, 28, [1, 1, 1], [0.78, 0.83, 0.89], 0.6);
+      hlp.textClip("No " + activeCat + " records found for " + safeAscii(batch.name), mx + 6, y + 6, innerW - 12, 18, 9, true, [0.35, 0.4, 0.48], "center");
+    }
+
+    pages.push(ops.join("\n") + "\n");
+    var blob = buildPdfFromOps(pages, pageW, pageH);
+    saveAndOpenBlob("MaSuFa_" + safeAscii(batch.name).replace(/\s+/g, "_") + "_" + activeCat.replace(/\s+/g, "_") + ".pdf", blob);
+  };
+
+  window.printBatchGrowingChargePdf = function () { window.openBatchFullSummaryA4Pdf(); };
 })();
 </script>
 
@@ -9322,6 +9546,1195 @@ window.addEventListener('storage', (ev) => {
             handleSafeBackNavigation();
         }
     }, { passive: true });
+})();
+</script>
+
+
+<script>
+// ==================== FEED LOGS PREMIUM A4 PDF (CONSUMPTION vs BUY FEED) ====================
+(function () {
+  var HELV_W = {
+    " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
+    "0":556,"1":556,"2":556,"3":556,"4":556,"5":556,"6":556,"7":556,"8":556,"9":556,":":278,";":278,"<":584,"=":584,">":584,"?":556,
+    "@":1015,"A":667,"B":667,"C":722,"D":722,"E":667,"F":611,"G":778,"H":722,"I":278,"J":500,"K":667,"L":556,"M":833,"N":722,"O":778,
+    "P":667,"Q":778,"R":722,"S":667,"T":611,"U":722,"V":667,"W":944,"X":667,"Y":667,"Z":611,"[":278,"\\":278,"]":278,"^":469,"_":556,
+    "`":333,"a":556,"b":556,"c":500,"d":556,"e":556,"f":278,"g":556,"h":556,"i":222,"j":222,"k":500,"l":222,"m":833,"n":556,"o":556,
+    "p":556,"q":556,"r":333,"s":500,"t":278,"u":556,"v":500,"w":722,"x":500,"y":500,"z":500,"{":334,"|":260,"}":334,"~":584
+  };
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/₹/g, "Rs. ").replace(/•/g, " - ").replace(/→/g, " -> ").replace(/[–—]/g, "-")
+      .replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim()
+      .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  }
+  function tw(s, sz, b) {
+    var t = String(s || "").replace(/[^\x20-\x7E]/g, " "), u = 0;
+    for (var i = 0; i < t.length; i++) u += (HELV_W[t[i]] || 560);
+    return (u / 1000) * sz * (b ? 1.07 : 1.01);
+  }
+  function wrap(txt, sz, w, b) {
+    var clean = String(txt || "").replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim();
+    if (!clean) return [""];
+    var words = clean.split(" "), lines = [], cur = "";
+    for (var i = 0; i < words.length; i++) {
+      var cand = cur ? cur + " " + words[i] : words[i];
+      if (tw(cand, sz, b) <= Math.max(20, w)) cur = cand;
+      else { if (cur) lines.push(cur); cur = words[i]; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  window.openFeedLogPdfPopup = function () {
+    var tabMode = (window.feedLogTab || "eaten").toLowerCase();
+    var filterBatchId = (document.getElementById("feed-log-batch-filter") && document.getElementById("feed-log-batch-filter").value) || "ALL";
+    var bagKg = window.BAG_WEIGHT_KG || 50;
+    var farmName = (window.appData && appData.settings && appData.settings.farmName) || "MaSuFa Poultry Farm Pvt. Ltd.";
+    if (/MOBICARE/i.test(farmName)) farmName = "MaSuFa Poultry Farm Pvt. Ltd.";
+
+    var isBuy = tabMode === "bought";
+    var bannerRgb = isBuy ? [0.06, 0.27, 0.55] : [0.55, 0.24, 0.05];
+    var headRgb = isBuy ? [0.87, 0.93, 1] : [1, 0.94, 0.84];
+    var titleTxt = isBuy ? "BUY FEED LOGS REPORT (A4)" : "FEED CONSUMPTION LOGS REPORT (A4)";
+    var headers = isBuy
+      ? ["DATE / TIME", "BATCH", "FEED TYPE", "SUPPLIER", "BAGS / KG", "RATE", "AMOUNT"]
+      : ["DATE / TIME", "BATCH", "CONSUMED", "MORTALITY", "NOTES"];
+
+    var rows = [];
+    if (isBuy) {
+      var buys = (appData.feedPurchases || []).filter(function (p) { return filterBatchId === "ALL" || p.batchId === filterBatchId; });
+      buys.forEach(function (p) {
+        var b = (appData.batches || []).find(function (x) { return x.id === p.batchId; });
+        var bags = Number(p.bags || 0);
+        var amt = Math.round(bags * Number(p.rate || 0));
+        var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(p.date) : p.date;
+        var tm = typeof getEntryTime === "function" ? getEntryTime(p) : "";
+        rows.push([
+          dt + "\n(" + tm + ")",
+          b ? b.name : "BATCH",
+          p.type || "MASH",
+          p.supplier || p.company || "DIRECT",
+          bags + "B (" + Math.round(bags * bagKg) + "Kg)",
+          "Rs. " + p.rate,
+          "Rs. " + amt.toLocaleString("en-IN")
+        ]);
+      });
+    } else {
+      var cons = (appData.feedConsumption || []).filter(function (c) { return filterBatchId === "ALL" || c.batchId === filterBatchId; });
+      cons.forEach(function (c) {
+        var b = (appData.batches || []).find(function (x) { return x.id === c.batchId; });
+        var kgVal = typeof c.kg === "number" ? c.kg : Math.round(Number(c.bags || 0) * bagKg);
+        var mortDay = (appData.mortalities || []).filter(function (m) { return m.batchId === c.batchId && m.date === c.date; })
+          .reduce(function (s, m) { return s + (Number(m.count) || 0); }, 0);
+        var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(c.date) : c.date;
+        var tm = typeof getEntryTime === "function" ? getEntryTime(c) : "";
+        rows.push([
+          dt + "\n(" + tm + ")",
+          b ? b.name : "BATCH",
+          kgVal + " Kg (" + Number(c.bags || 0).toFixed(2) + "B)",
+          mortDay + " Dead",
+          c.notes || "DAILY FEED"
+        ]);
+      });
+    }
+
+    var pageW = 595.28, pageH = 841.89, mx = 24, myTop = 24, myBot = 30, innerW = pageW - mx * 2;
+    var pages = [], ops = [], y = myTop, pageNo = 1, colW = innerW / headers.length;
+
+    function rect(x, ty, w, h, fill, stroke, sw) {
+      ops.push("q");
+      if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
+      if (stroke) { ops.push((sw || 0.7) + " w"); ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG"); }
+      ops.push(x.toFixed(2) + " " + (pageH - (ty + h)).toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
+      if (fill && stroke) ops.push("B"); else if (fill) ops.push("f"); else if (stroke) ops.push("S");
+      ops.push("Q");
+    }
+
+    function drawHead() {
+      rect(mx, y, innerW, 50, bannerRgb, bannerRgb, 1);
+      ops.push("BT /F2 12.5 Tf 1 1 1 rg " + (mx + 10) + " " + (pageH - (y + 22)) + " Td (" + esc(farmName) + ") Tj ET");
+      ops.push("BT /F2 8.5 Tf 0.96 0.98 1 rg " + (mx + 10) + " " + (pageH - (y + 39)) + " Td (" + esc(titleTxt + " | KharddaSinga, Swarupnagar | Page " + pageNo) + ") Tj ET");
+      y += 58;
+      rect(mx, y, innerW, 22, headRgb, [0.55, 0.63, 0.72], 0.7);
+      for (var c = 0; c < headers.length; c++) {
+        var cx = mx + c * colW;
+        if (c > 0) rect(cx, y, 0.6, 22, [0.55, 0.63, 0.72], null, 0);
+        var htw = tw(headers[c], 7.6, true);
+        ops.push("BT /F2 7.6 Tf 0.08 0.12 0.2 rg " + (cx + (colW - htw) / 2).toFixed(2) + " " + (pageH - (y + 15)).toFixed(2) + " Td (" + esc(headers[c]) + ") Tj ET");
+      }
+      y += 22;
+    }
+
+    drawHead();
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      var cellLines = row.map(function (cell, idx) {
+        var parts = String(cell || "").split("\n"), out = [];
+        for (var p = 0; p < parts.length; p++) {
+          var sz = (idx === 0 && p === 1) ? 6.6 : 7.8;
+          var wr = wrap(parts[p], sz, colW - 6, idx === 0 && p === 0);
+          for (var w = 0; w < wr.length; w++) out.push({ t: wr[w], sz: sz, b: idx === 0 && p === 0 });
+        }
+        return out;
+      });
+      var maxL = cellLines.reduce(function (m, a) { return Math.max(m, a.length); }, 1);
+      var rh = Math.max(24, maxL * 10.2 + 6);
+      if (y + rh > pageH - myBot) { pages.push(ops.join("\n") + "\n"); pageNo += 1; ops = []; y = myTop; drawHead(); }
+      if (r % 2 === 1) rect(mx, y, innerW, rh, [0.97, 0.98, 0.99], null, 0);
+      rect(mx, y, innerW, rh, null, [0.78, 0.83, 0.89], 0.6);
+      for (var c2 = 0; c2 < headers.length; c2++) {
+        var cx2 = mx + c2 * colW;
+        if (c2 > 0) rect(cx2, y, 0.6, rh, [0.78, 0.83, 0.89], null, 0);
+        var arr = cellLines[c2], cy = y + 3;
+        for (var k = 0; k < arr.length; k++) {
+          var it = arr[k], wv = tw(it.t, it.sz, it.b);
+          var tx = cx2 + (colW - wv) / 2;
+          var rgb = (c2 === 0 && k > 0) ? [0.38, 0.45, 0.55] : [0.08, 0.12, 0.2];
+          ops.push("q " + cx2.toFixed(2) + " " + (pageH - (y + rh)).toFixed(2) + " " + colW.toFixed(2) + " " + rh.toFixed(2) + " re W n BT " + (it.b ? "/F2" : "/F1") + " " + it.sz + " Tf " + rgb[0] + " " + rgb[1] + " " + rgb[2] + " rg " + tx.toFixed(2) + " " + (pageH - (cy + it.sz)).toFixed(2) + " Td (" + esc(it.t) + ") Tj ET Q");
+          cy += it.sz + 2.6;
+        }
+      }
+      y += rh;
+    }
+    pages.push(ops.join("\n") + "\n");
+
+    var objs = [], addObj = function (b) { objs.push(b); return objs.length; };
+    var catId = addObj(""), pagesId = addObj(""), f1Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"), f2Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"), pageIds = [];
+    for (var p = 0; p < pages.length; p++) {
+      var st = pages[p], cId = addObj("<< /Length " + st.length + " >>\nstream\n" + st + "endstream");
+      pageIds.push(addObj("<< /Type /Page /Parent " + pagesId + " 0 R /MediaBox [0 0 " + pageW + " " + pageH + "] /Resources << /Font << /F1 " + f1Id + " 0 R /F2 " + f2Id + " 0 R >> >> /Contents " + cId + " 0 R >>"));
+    }
+    objs[catId - 1] = "<< /Type /Catalog /Pages " + pagesId + " 0 R >>";
+    objs[pagesId - 1] = "<< /Type /Pages /Kids [" + pageIds.map(function (id) { return id + " 0 R"; }).join(" ") + "] /Count " + pageIds.length + " >>";
+    var pdf = "%PDF-1.4\n", offsets = [0];
+    for (var i = 0; i < objs.length; i++) { offsets.push(pdf.length); pdf += (i + 1) + " 0 obj\n" + objs[i] + "\nendobj\n"; }
+    var xref = pdf.length;
+    pdf += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+    for (var j = 1; j <= objs.length; j++) pdf += String(offsets[j]).padStart(10, "0") + " 00000 n \n";
+    pdf += "trailer\n<< /Size " + (objs.length + 1) + " /Root " + catId + " 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+    var bytes = new Uint8Array(pdf.length);
+    for (var k = 0; k < pdf.length; k++) bytes[k] = pdf.charCodeAt(k) & 0xff;
+    var blob = new Blob([bytes], { type: "application/pdf" });
+    var fileName = isBuy ? "MaSuFa_Buy_Feed_Logs.pdf" : "MaSuFa_Feed_Consumption_Logs.pdf";
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a"); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+  };
+})();
+</script>
+
+
+<script>
+// ==================== CENTER "NO SALES RECORDS FOUND" ON SCREEN ====================
+(function () {
+  function applySalesEmptyCenter() {
+    var container = document.getElementById("sales-list-container");
+    if (!container) return;
+    var txt = (container.textContent || "").trim().toLowerCase();
+    if (txt === "no sales records found.") {
+      container.style.minHeight = "calc(100dvh - 300px)";
+      container.style.display = "flex";
+      container.style.alignItems = "center";
+      container.style.justifyContent = "center";
+      container.style.textAlign = "center";
+      if (!container.querySelector(".sales-empty-center")) {
+        container.innerHTML = '<div class="sales-empty-center">No sales records found.</div>';
+      }
+    } else {
+      container.style.minHeight = "";
+      container.style.display = "";
+      container.style.alignItems = "";
+      container.style.justifyContent = "";
+      container.style.textAlign = "";
+    }
+  }
+
+  var obs = new MutationObserver(applySalesEmptyCenter);
+  document.addEventListener("DOMContentLoaded", function () {
+    var container = document.getElementById("sales-list-container");
+    if (container) {
+      obs.observe(container, { childList: true, subtree: true, characterData: true });
+    }
+    applySalesEmptyCenter();
+  });
+  setInterval(applySalesEmptyCenter, 600);
+})();
+</script>
+
+
+<script>
+// ==================== FARM EXPENSES QTY/PRICE + FILTER-AWARE A4 PDF ====================
+(function () {
+  var HELV_W = {
+    " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
+    "0":556,"1":556,"2":556,"3":556,"4":556,"5":556,"6":556,"7":556,"8":556,"9":556,":":278,";":278,"<":584,"=":584,">":584,"?":556,
+    "@":1015,"A":667,"B":667,"C":722,"D":722,"E":667,"F":611,"G":778,"H":722,"I":278,"J":500,"K":667,"L":556,"M":833,"N":722,"O":778,
+    "P":667,"Q":778,"R":722,"S":667,"T":611,"U":722,"V":667,"W":944,"X":667,"Y":667,"Z":611,"[":278,"\\":278,"]":278,"^":469,"_":556,
+    "`":333,"a":556,"b":556,"c":500,"d":556,"e":556,"f":278,"g":556,"h":556,"i":222,"j":222,"k":500,"l":222,"m":833,"n":556,"o":556,
+    "p":556,"q":556,"r":333,"s":500,"t":278,"u":556,"v":500,"w":722,"x":500,"y":500,"z":500,"{":334,"|":260,"}":334,"~":584
+  };
+
+  function safeAscii(raw) {
+    return String(raw == null ? "" : raw)
+      .replace(/₹/g, "Rs. ")
+      .replace(/•/g, " - ")
+      .replace(/→/g, " -> ")
+      .replace(/[–—]/g, "-")
+      .replace(/[^\x20-\x7E]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function pdfEscape(raw) {
+    return safeAscii(raw)
+      .replace(/\\/g, "\\\\")
+      .replace(/\(/g, "\\(")
+      .replace(/\)/g, "\\)");
+  }
+
+  function textWidth(str, size, bold) {
+    var s = safeAscii(str);
+    var u = 0;
+    for (var i = 0; i < s.length; i++) u += (HELV_W[s[i]] || 560);
+    return (u / 1000) * size * (bold ? 1.07 : 1.01);
+  }
+
+  function wrapText(text, size, maxW, bold) {
+    var clean = safeAscii(text);
+    if (!clean) return [""];
+    var words = clean.split(" ");
+    var lines = [], cur = "";
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (!cur) {
+        if (textWidth(w, size, bold) <= Math.max(20, maxW)) cur = w;
+        else {
+          var part = "";
+          for (var c = 0; c < w.length; c++) {
+            var nextP = part + w[c];
+            if (textWidth(nextP, size, bold) <= Math.max(20, maxW) || !part) part = nextP;
+            else { lines.push(part); part = w[c]; }
+          }
+          cur = part;
+        }
+      } else {
+        var cand = cur + " " + w;
+        if (textWidth(cand, size, bold) <= Math.max(20, maxW)) cur = cand;
+        else { lines.push(cur); cur = w; }
+      }
+    }
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [""];
+  }
+
+  function formatExpenseDetailText(ex) {
+    var notes = String((ex && ex.notes) || (ex && ex.category) || "EXPENSE").trim().toUpperCase();
+    var qty = String((ex && ex.quantity) || "").trim().toUpperCase();
+    var amt = Math.round(Number((ex && ex.amount) || 0));
+    var parts = [notes];
+    if (qty) parts.push("(" + qty + ")");
+    if (amt > 0) parts.push("- Rs. " + amt.toLocaleString("en-IN"));
+    return parts.join(" ");
+  }
+
+  function enrichExpenseCards() {
+    var listEl = document.getElementById("expenses-list-container");
+    if (!listEl || !window.appData || !Array.isArray(appData.expenses)) return;
+    var selFilter = document.getElementById("expense-batch-filter");
+    var filterVal = selFilter ? selFilter.value : "ALL";
+    var filtered = appData.expenses.filter(function (ex) {
+      return filterVal === "ALL" || ex.batchId === filterVal;
+    });
+    var cards = listEl.children;
+    if (!cards || cards.length !== filtered.length) return;
+
+    for (var i = 0; i < filtered.length; i++) {
+      var ex = filtered[i];
+      var card = cards[i];
+      var qty = String(ex.quantity || "").trim().toUpperCase();
+      var amt = Math.round(Number(ex.amount || 0));
+      var notes = String(ex.notes || ex.category || "EXPENSE").trim().toUpperCase();
+      var line = notes + (qty ? " • " + qty : "") + (amt > 0 ? " • ₹" + amt.toLocaleString("en-IN") : "");
+
+      // Update existing note/title text node cleanly without breaking long-press handlers
+      var textNodes = card.querySelectorAll("div, p, span");
+      for (var j = textNodes.length - 1; j >= 0; j--) {
+        var el = textNodes[j];
+        if (el.children.length === 0) {
+          var t = (el.textContent || "").trim().toUpperCase();
+          if (t === notes || (notes && t.indexOf(notes) === 0 && t.length <= notes.length + 35)) {
+            el.textContent = line;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  function buildExpensesA4PdfBlob(selectedBatchId) {
+    var infoName = (window.appData && appData.settings && appData.settings.farmName) || "MaSuFa Poultry Farm Pvt. Ltd.";
+    if (/MOBICARE/i.test(infoName)) infoName = "MaSuFa Poultry Farm Pvt. Ltd.";
+    var batches = (window.appData && appData.batches) || [];
+    var expenses = (window.appData && appData.expenses) || [];
+
+    var filtered = expenses.filter(function (ex) {
+      return selectedBatchId === "ALL" || ex.batchId === selectedBatchId;
+    });
+
+    var batchLabel = "ALL BATCHES";
+    if (selectedBatchId !== "ALL") {
+      var foundB = batches.find(function (b) { return b.id === selectedBatchId; });
+      batchLabel = foundB ? foundB.name : selectedBatchId;
+    }
+
+    var totalAmt = filtered.reduce(function (s, ex) { return s + Math.round(Number(ex.amount || 0)); }, 0);
+    var headers = ["DATE / TIME", "BATCH", "CATEGORY", "ITEM / QTY", "SUPPLIER", "AMOUNT"];
+    var colW = [86, 76, 92, 136, 67, 46]; // sums to 539 (innerW)
+    var pageW = 595.28, pageH = 841.89, mx = 28, myTop = 28, myBot = 34, innerW = pageW - mx * 2;
+    var scaleFactor = innerW / colW.reduce(function (a, b) { return a + b; }, 0);
+    colW = colW.map(function (w) { return w * scaleFactor; });
+
+    var pages = [], ops = [], y = myTop, pageNo = 1;
+
+    function rect(x, ty, w, h, fill, stroke, sw) {
+      ops.push("q");
+      if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
+      if (stroke) { ops.push((sw || 0.7) + " w"); ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG"); }
+      ops.push(x.toFixed(2) + " " + (pageH - (ty + h)).toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
+      if (fill && stroke) ops.push("B"); else if (fill) ops.push("f"); else if (stroke) ops.push("S");
+      ops.push("Q");
+    }
+
+    function drawHead() {
+      rect(mx, y, innerW, 54, [0.24, 0.14, 0.48], [0.24, 0.14, 0.48], 1);
+      ops.push("BT /F2 13 Tf 1 1 1 rg " + (mx + 10) + " " + (pageH - (y + 22)) + " Td (" + pdfEscape(infoName) + ") Tj ET");
+      ops.push("BT /F1 8.5 Tf 0.94 0.91 1 rg " + (mx + 10) + " " + (pageH - (y + 40)) + " Td (" + pdfEscape("FARM EXPENSES REPORT (" + batchLabel + ") | KharddaSinga, Swarupnagar | Page " + pageNo) + ") Tj ET");
+      y += 62;
+
+      rect(mx, y, innerW, 24, [0.92, 0.89, 1], [0.52, 0.46, 0.72], 0.8);
+      var cx = mx;
+      for (var c = 0; c < headers.length; c++) {
+        var cw = colW[c];
+        if (c > 0) rect(cx, y, 0.6, 24, [0.52, 0.46, 0.72], null, 0);
+        var htw = tw(headers[c], 7.8, true);
+        ops.push("BT /F2 7.8 Tf 0.15 0.08 0.32 rg " + (cx + (cw - htw) / 2).toFixed(2) + " " + (pageH - (y + 16)).toFixed(2) + " Td (" + pdfEscape(headers[c]) + ") Tj ET");
+        cx += cw;
+      }
+      y += 24;
+    }
+
+    drawHead();
+
+    for (var i = 0; i < filtered.length; i++) {
+      var ex = filtered[i];
+      var b = batches.find(function (x) { return x.id === ex.batchId; });
+      var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(ex.date) : (ex.date || "");
+      var tm = typeof getEntryTime === "function" ? getEntryTime(ex) : "";
+      var amt = Math.round(Number(ex.amount || 0));
+      var itemQty = safeAscii((ex.notes || "") + (ex.quantity ? " (" + ex.quantity + ")" : ""));
+
+      var rowVals = [
+        dt + "\n(" + tm + ")",
+        safeAscii(b ? b.name : "BATCH"),
+        safeAscii(ex.category || "EXPENSE"),
+        itemQty || "EXPENSE",
+        safeAscii(ex.supplier || "CASH"),
+        "Rs. " + amt.toLocaleString("en-IN")
+      ];
+
+      var cellLines = rowVals.map(function (val, idx) {
+        var parts = String(val).split("\n"), out = [];
+        for (var p = 0; p < parts.length; p++) {
+          var sz = (idx === 0 && p === 1) ? 6.6 : 7.8;
+          var wr = wrapText(parts[p], sz, colW[idx] - 6, idx === 5);
+          for (var w = 0; w < wr.length; w++) out.push({ t: wr[w], sz: sz, b: idx === 5 || (idx === 0 && p === 0) });
+        }
+        return out;
+      });
+
+      var maxL = cellLines.reduce(function (m, a) { return Math.max(m, a.length); }, 1);
+      var rh = Math.max(24, maxL * 10.4 + 6);
+
+      if (y + rh > pageH - myBot) {
+        pages.push(ops.join("\n") + "\n");
+        pageNo += 1;
+        ops = [];
+        y = myTop;
+        drawHead();
+      }
+
+      if (i % 2 === 1) rect(mx, y, innerW, rh, [0.98, 0.97, 1], null, 0);
+      rect(mx, y, innerW, rh, null, [0.78, 0.8, 0.88], 0.6);
+
+      var cx2 = mx;
+      for (var c2 = 0; c2 < headers.length; c2++) {
+        var cw2 = colW[c2];
+        if (c2 > 0) rect(cx2, y, 0.6, rh, [0.78, 0.8, 0.88], null, 0);
+        var arr = cellLines[c2], cy = y + 3;
+        for (var k = 0; k < arr.length; k++) {
+          var it = arr[k], wv = tw(it.t, it.sz, it.b);
+          var tx = cx2 + 3;
+          if (c2 === 5) tx = cx2 + cw2 - 3 - wv;
+          else if (c2 === 0 || c2 === 1) tx = cx2 + (cw2 - wv) / 2;
+          var rgb = (c2 === 0 && k > 0) ? [0.42, 0.48, 0.58] : (c2 === 5 ? [0.48, 0.08, 0.25] : [0.08, 0.12, 0.2]);
+          ops.push("q " + cx2.toFixed(2) + " " + (pageH - (y + rh)).toFixed(2) + " " + cw2.toFixed(2) + " " + rh.toFixed(2) + " re W n BT " + (it.b ? "/F2" : "/F1") + " " + it.sz + " Tf " + rgb[0] + " " + rgb[1] + " " + rgb[2] + " rg " + tx.toFixed(2) + " " + (pageH - (cy + it.sz)).toFixed(2) + " Td (" + pdfEscape(it.t) + ") Tj ET Q");
+          cy += it.sz + 2.6;
+        }
+        cx2 += cw2;
+      }
+      y += rh;
+    }
+
+    if (y + 34 > pageH - myBot) {
+      pages.push(ops.join("\n") + "\n");
+      pageNo += 1;
+      ops = [];
+      y = myTop;
+    }
+    rect(mx, y + 8, innerW, 26, [0.93, 0.99, 0.96], [0.1, 0.6, 0.4], 0.9);
+    var totStr = "TOTAL (" + batchLabel + "): Rs. " + totalAmt.toLocaleString("en-IN");
+    ops.push("BT /F2 10 Tf 0.02 0.42 0.25 rg " + (mx + innerW - 8 - tw(totStr, 10, true)).toFixed(2) + " " + (pageH - (y + 25)).toFixed(2) + " Td (" + pdfEscape(totStr) + ") Tj ET");
+
+    pages.push(ops.join("\n") + "\n");
+
+    var objs = [], addObj = function (b) { objs.push(b); return objs.length; };
+    var catId = addObj(""), pagesId = addObj(""), f1Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"), f2Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"), pageIds = [];
+    for (var p = 0; p < pages.length; p++) {
+      var st = pages[p], cId = addObj("<< /Length " + st.length + " >>\nstream\n" + st + "endstream");
+      pageIds.push(addObj("<< /Type /Page /Parent " + pagesId + " 0 R /MediaBox [0 0 " + pageW + " " + pageH + "] /Resources << /Font << /F1 " + f1Id + " 0 R /F2 " + f2Id + " 0 R >> >> /Contents " + cId + " 0 R >>"));
+    }
+    objs[catId - 1] = "<< /Type /Catalog /Pages " + pagesId + " 0 R >>";
+    objs[pagesId - 1] = "<< /Type /Pages /Kids [" + pageIds.map(function (id) { return id + " 0 R"; }).join(" ") + "] /Count " + pageIds.length + " >>";
+    var pdf = "%PDF-1.4\n", offsets = [0];
+    for (var i = 0; i < objs.length; i++) { offsets.push(pdf.length); pdf += (i + 1) + " 0 obj\n" + objs[i] + "\nendobj\n"; }
+    var xref = pdf.length;
+    pdf += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+    for (var j = 1; j <= objs.length; j++) pdf += String(offsets[j]).padStart(10, "0") + " 00000 n \n";
+    pdf += "trailer\n<< /Size " + (objs.length + 1) + " /Root " + catId + " 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+    var bytes = new Uint8Array(pdf.length);
+    for (var k = 0; k < pdf.length; k++) bytes[k] = pdf.charCodeAt(k) & 0xff;
+    return new Blob([bytes], { type: "application/pdf" });
+  }
+
+  var origOpenA4 = window.openA4ReportForPage;
+  window.openA4ReportForPage = function (pageKey) {
+    if (pageKey === "expenses") {
+      var sel = document.getElementById("expense-batch-filter");
+      var batchId = sel ? sel.value : "ALL";
+      var blob = buildExpensesA4PdfBlob(batchId);
+      var fname = "MaSuFa_Expenses_" + (batchId === "ALL" ? "ALL_BATCHES" : batchId) + ".pdf";
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+      return;
+    }
+    if (typeof origOpenA4 === "function") return origOpenA4.apply(this, arguments);
+  };
+
+  setInterval(enrichExpenseCards, 500);
+})();
+</script>
+
+
+<script>
+// ==================== EXPENSE QUANTITY + UNIT COMBINER ====================
+(function () {
+  window.buildExpenseFormattedQty = function () {
+    var valInp = document.getElementById("inp-exp-qty");
+    var unitSel = document.getElementById("inp-exp-qty-unit");
+    var raw = valInp ? String(valInp.value || "").trim() : "";
+    if (!raw) return "";
+    var unit = unitSel ? String(unitSel.value || "GM").trim().toUpperCase() : "GM";
+    return raw + " " + unit;
+  };
+  window.syncExpenseCombinedQty = function () {
+    return window.buildExpenseFormattedQty();
+  };
+})();
+</script>
+
+
+<script>
+// ==================== SUPPLIER PAGE UPGRADE (ALL DEFAULT, CUSTOM, SPLIT REPORT & PREMIUM PDF) ====================
+(function () {
+  window._supSubTab = "PURCHASE";
+  window._supActivePreset = "ALL";
+
+  var HELV_W = {
+    " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
+    "0":556,"1":556,"2":556,"3":556,"4":556,"5":556,"6":556,"7":556,"8":556,"9":556,":":278,";":278,"<":584,"=":584,">":584,"?":556,
+    "@":1015,"A":667,"B":667,"C":722,"D":722,"E":667,"F":611,"G":778,"H":722,"I":278,"J":500,"K":667,"L":556,"M":833,"N":722,"O":778,
+    "P":667,"Q":778,"R":722,"S":667,"T":611,"U":722,"V":667,"W":944,"X":667,"Y":667,"Z":611,"[":278,"\\":278,"]":278,"^":469,"_":556,
+    "`":333,"a":556,"b":556,"c":500,"d":556,"e":556,"f":278,"g":556,"h":556,"i":222,"j":222,"k":500,"l":222,"m":833,"n":556,"o":556,
+    "p":556,"q":556,"r":333,"s":500,"t":278,"u":556,"v":556,"w":722,"x":500,"y":500,"z":500,"{":334,"|":260,"}":334,"~":584
+  };
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/₹/g, "Rs. ").replace(/•/g, " - ").replace(/→/g, " -> ").replace(/[–—]/g, "-")
+      .replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim()
+      .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  }
+  function tw(s, sz, b) {
+    var t = String(s || "").replace(/[^\x20-\x7E]/g, " "), u = 0;
+    for (var i = 0; i < t.length; i++) u += (HELV_W[t[i]] || 560);
+    return (u / 1000) * sz * (b ? 1.07 : 1.01);
+  }
+  function wrap(txt, sz, w, b) {
+    var clean = String(txt || "").replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim();
+    if (!clean) return [""];
+    var words = clean.split(" "), lines = [], cur = "";
+    for (var i = 0; i < words.length; i++) {
+      var cand = cur ? cur + " " + words[i] : words[i];
+      if (tw(cand, sz, b) <= Math.max(20, w)) cur = cand;
+      else { if (cur) lines.push(cur); cur = words[i]; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function setPresetUi(key) {
+    window._supActivePreset = key;
+    document.querySelectorAll(".sup-preset-btn").forEach(function (btn) {
+      if (btn.id === "sup-preset-" + key) {
+        btn.className = "sup-preset-btn py-1.5 px-1 rounded-lg bg-teal-100 border border-teal-300 text-[9px] font-extrabold uppercase text-teal-950 truncate";
+      } else {
+        btn.className = "sup-preset-btn py-1.5 px-1 rounded-lg bg-white border border-slate-200 text-[9px] font-extrabold uppercase text-slate-800 truncate";
+      }
+    });
+  }
+
+  window.toggleSupplierCustomDateBox = function () {
+    setPresetUi("CUSTOM");
+    var box = document.getElementById("sup-custom-date-box");
+    if (box) box.classList.remove("hidden");
+    var fromInp = document.getElementById("sup-range-from");
+    var toInp = document.getElementById("sup-range-to");
+    var today = typeof getTodayISO === "function" ? getTodayISO() : "";
+    if (fromInp && !fromInp.value) fromInp.value = today;
+    if (toInp && !toInp.value) toInp.value = today;
+    if (typeof renderFeedSuppliersPage === "function") renderFeedSuppliersPage();
+  };
+
+  var origPreset = window.applySupplierDatePreset;
+  window.applySupplierDatePreset = function (preset) {
+    var box = document.getElementById("sup-custom-date-box");
+    if (box) box.classList.add("hidden");
+    if (preset === "THIS_MONTH") {
+      var today = typeof getTodayISO === "function" ? getTodayISO() : "";
+      var fromMo = today ? today.slice(0, 8) + "01" : "";
+      var fInp = document.getElementById("sup-range-from");
+      var tInp = document.getElementById("sup-range-to");
+      if (fInp) fInp.value = fromMo;
+      if (tInp) tInp.value = today;
+      setPresetUi("THIS_MONTH");
+      if (typeof renderFeedSuppliersPage === "function") renderFeedSuppliersPage();
+      return;
+    }
+    if (typeof origPreset === "function") origPreset(preset);
+    setPresetUi(preset);
+  };
+
+  var origClear = window.clearSupplierDateRange;
+  window.clearSupplierDateRange = function () {
+    var box = document.getElementById("sup-custom-date-box");
+    if (box) box.classList.add("hidden");
+    if (typeof origClear === "function") origClear();
+    setPresetUi("ALL");
+  };
+
+  window.switchSupplierSubTab = function (tab) {
+    window._supSubTab = tab === "PAYMENT" ? "PAYMENT" : "PURCHASE";
+    var bP = document.getElementById("sup-subtab-PURCHASE");
+    var bM = document.getElementById("sup-subtab-PAYMENT");
+    if (bP && bM) {
+      if (window._supSubTab === "PURCHASE") {
+        bP.className = "py-1.5 px-2 rounded-xl bg-teal-100 text-teal-950 border border-teal-300 text-[10.5px] font-extrabold uppercase text-center";
+        bM.className = "py-1.5 px-2 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 text-[10.5px] font-extrabold uppercase text-center";
+      } else {
+        bM.className = "py-1.5 px-2 rounded-xl bg-indigo-100 text-indigo-950 border border-indigo-300 text-[10.5px] font-extrabold uppercase text-center";
+        bP.className = "py-1.5 px-2 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 text-[10.5px] font-extrabold uppercase text-center";
+      }
+    }
+    renderSplitSupplierReport();
+  };
+
+  function inRange(dateStr) {
+    var f = (document.getElementById("sup-range-from") && document.getElementById("sup-range-from").value) || "";
+    var t = (document.getElementById("sup-range-to") && document.getElementById("sup-range-to").value) || "";
+    if (!f && !t) return true;
+    if (f && dateStr < f) return false;
+    if (t && dateStr > t) return false;
+    return true;
+  }
+
+  function renderSplitSupplierReport() {
+    var listEl = document.getElementById("feed-supplier-purchases-list");
+    var countEl = document.getElementById("feed-supplier-purchase-count");
+    if (!listEl || !window.appData) return;
+
+    var bagKg = window.BAG_WEIGHT_KG || 50;
+    var mode = window._supSubTab || "PURCHASE";
+
+    if (mode === "PAYMENT") {
+      var pays = (appData.supplierPayments || []).filter(function (p) { return inRange(p.date || ""); })
+        .sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); });
+      if (countEl) countEl.textContent = pays.length + " PAYMENTS";
+      listEl.innerHTML = pays.map(function (p) {
+        var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(p.date) : p.date;
+        var tm = typeof getEntryTime === "function" ? getEntryTime(p) : "";
+        return '<div class="p-2.5 rounded-2xl bg-indigo-50/50 border border-indigo-200/80 border-l-[4px] border-l-indigo-500 flex items-center justify-between gap-2">' +
+          '<div class="min-w-0"><div class="font-display font-black text-xs text-slate-900">' + dt + ' <span class="text-[10px] text-slate-500 font-bold">' + tm + '</span></div>' +
+          '<div class="text-xs font-bold text-slate-800 truncate">' + (p.notes || p.method || "SUPPLIER PAYMENT") + '</div></div>' +
+          '<div class="font-display font-black text-sm text-emerald-700 shrink-0">₹' + Math.round(Number(p.amount || 0)).toLocaleString("en-IN") + '</div></div>';
+      }).join("") || '<p class="text-xs text-slate-500 py-3 text-center">No supplier payment records in selected range.</p>';
+    } else {
+      var rows = [];
+      (appData.feedPurchases || []).filter(function (p) { return inRange(p.date || ""); }).forEach(function (p) {
+        var bags = Number(p.bags || 0);
+        rows.push({ date: p.date || "", time: typeof getEntryTime === "function" ? getEntryTime(p) : "", badge: "FEED", title: (p.supplier || p.company || "SUPPLIER") + " • " + bags + " Bags (" + Math.round(bags * bagKg) + " Kg)", amt: Math.round(bags * Number(p.rate || 0)) });
+      });
+      (appData.batches || []).filter(function (b) { return inRange(b.date || ""); }).forEach(function (b) {
+        var totalC = Number(b.initialChicks || 0);
+        var extraC = Number(b.extraChicks || 0);
+        var paidC = typeof b.billedChicks === "number" ? Math.max(0, Number(b.billedChicks)) : Math.max(0, totalC - extraC);
+        rows.push({ date: b.date || "", time: typeof getEntryTime === "function" ? getEntryTime(b) : "", badge: "CHICKS", title: (b.supplier || "HATCHERY") + " • " + b.name + " (" + totalC + " Birds)", amt: Math.round(paidC * Number(b.chickRate || 0)) });
+      });
+      rows.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+      if (countEl) countEl.textContent = rows.length + " PURCHASES";
+      listEl.innerHTML = rows.map(function (r) {
+        var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(r.date) : r.date;
+        return '<div class="p-2.5 rounded-2xl bg-amber-50/50 border border-amber-200/80 border-l-[4px] border-l-amber-500 flex items-center justify-between gap-2">' +
+          '<div class="min-w-0"><div class="font-display font-black text-xs text-slate-900">' + dt + ' <span class="text-[10px] text-slate-500 font-bold">' + r.time + '</span> • <span class="text-amber-900">' + r.badge + '</span></div>' +
+          '<div class="text-xs font-bold text-slate-800 truncate">' + r.title + '</div></div>' +
+          '<div class="font-display font-black text-sm text-rose-700 shrink-0">₹' + r.amt.toLocaleString("en-IN") + '</div></div>';
+      }).join("") || '<p class="text-xs text-slate-500 py-3 text-center">No purchase records in selected range.</p>';
+    }
+  }
+
+  function buildPremiumSupplierPdf(kind, titleLabel, bannerRgb, headRgb) {
+    var farmName = (window.appData && appData.settings && appData.settings.farmName) || "MaSuFa Poultry Farm Pvt. Ltd.";
+    if (/MOBICARE/i.test(farmName)) farmName = "MaSuFa Poultry Farm Pvt. Ltd.";
+    var bagKg = window.BAG_WEIGHT_KG || 50;
+    var headers = kind === "PAYMENT"
+      ? ["DATE / TIME", "METHOD", "REMARKS / SUPPLIER", "PAID AMOUNT"]
+      : ["DATE / TIME", "TYPE", "SUPPLIER & DETAILS", "AMOUNT"];
+
+    var rows = [];
+    var total = 0;
+    if (kind === "PAYMENT") {
+      (appData.supplierPayments || []).filter(function (p) { return inRange(p.date || ""); }).forEach(function (p) {
+        var amt = Math.round(Number(p.amount || 0));
+        total += amt;
+        var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(p.date) : p.date;
+        var tm = typeof getEntryTime === "function" ? getEntryTime(p) : "";
+        rows.push([dt + "\n(" + tm + ")", p.method || "UPI", p.notes || "SUPPLIER PAYMENT", "Rs. " + amt.toLocaleString("en-IN")]);
+      });
+    } else {
+      (appData.feedPurchases || []).filter(function (p) { return inRange(p.date || ""); }).forEach(function (p) {
+        var bags = Number(p.bags || 0);
+        var amt = Math.round(bags * Number(p.rate || 0));
+        total += amt;
+        var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(p.date) : p.date;
+        var tm = typeof getEntryTime === "function" ? getEntryTime(p) : "";
+        rows.push([dt + "\n(" + tm + ")", "FEED", (p.supplier || p.company || "SUPPLIER") + " - " + bags + " Bags (" + Math.round(bags * bagKg) + " Kg)", "Rs. " + amt.toLocaleString("en-IN")]);
+      });
+      (appData.batches || []).filter(function (b) { return inRange(b.date || ""); }).forEach(function (b) {
+        var totalC = Number(b.initialChicks || 0);
+        var extraC = Number(b.extraChicks || 0);
+        var paidC = typeof b.billedChicks === "number" ? Math.max(0, Number(b.billedChicks)) : Math.max(0, totalC - extraC);
+        var amt = Math.round(paidC * Number(b.chickRate || 0));
+        total += amt;
+        var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(b.date) : b.date;
+        var tm = typeof getEntryTime === "function" ? getEntryTime(b) : "";
+        rows.push([dt + "\n(" + tm + ")", "CHICKS", (b.supplier || "HATCHERY") + " - " + b.name + " (" + totalC + " Birds)", "Rs. " + amt.toLocaleString("en-IN")]);
+      });
+    }
+
+    var pageW = 595.28, pageH = 841.89, mx = 26, myTop = 26, myBot = 34, innerW = pageW - mx * 2;
+    var pages = [], ops = [], y = myTop, pageNo = 1, colW = innerW / headers.length;
+
+    function rect(x, ty, w, h, fill, stroke, sw) {
+      ops.push("q");
+      if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
+      if (stroke) { ops.push((sw || 0.7) + " w"); ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG"); }
+      ops.push(x.toFixed(2) + " " + (pageH - (ty + h)).toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
+      if (fill && stroke) ops.push("B"); else if (fill) ops.push("f"); else if (stroke) ops.push("S");
+      ops.push("Q");
+    }
+
+    function drawHead() {
+      rect(mx, y, innerW, 52, bannerRgb, bannerRgb, 1);
+      ops.push("BT /F2 13 Tf 1 1 1 rg " + (mx + 10) + " " + (pageH - (y + 22)) + " Td (" + esc(farmName) + ") Tj ET");
+      ops.push("BT /F1 8.5 Tf 0.96 0.98 1 rg " + (mx + 10) + " " + (pageH - (y + 40)) + " Td (" + esc(titleLabel + " (" + window._supActivePreset + ") | Page " + pageNo) + ") Tj ET");
+      y += 60;
+      rect(mx, y, innerW, 24, headRgb, [0.55, 0.63, 0.72], 0.8);
+      for (var c = 0; c < headers.length; c++) {
+        var cx = mx + c * colW;
+        if (c > 0) rect(cx, y, 0.6, 24, [0.55, 0.63, 0.72], null, 0);
+        var htw = tw(headers[c], 8, true);
+        ops.push("BT /F2 8 Tf 0.08 0.12 0.2 rg " + (cx + (colW - htw) / 2).toFixed(2) + " " + (pageH - (y + 16)).toFixed(2) + " Td (" + esc(headers[c]) + ") Tj ET");
+      }
+      y += 24;
+    }
+
+    drawHead();
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var cellLines = r.map(function (cell, idx) {
+        var parts = String(cell || "").split("\n"), out = [];
+        for (var p = 0; p < parts.length; p++) {
+          var sz = (idx === 0 && p === 1) ? 6.6 : 8;
+          var wr = wrap(parts[p], sz, colW - 8, idx === 3 || (idx === 0 && p === 0));
+          for (var w = 0; w < wr.length; w++) out.push({ t: wr[w], sz: sz, b: idx === 3 || (idx === 0 && p === 0) });
+        }
+        return out;
+      });
+      var maxL = cellLines.reduce(function (m, a) { return Math.max(m, a.length); }, 1);
+      var rh = Math.max(24, maxL * 10.6 + 6);
+      if (y + rh > pageH - myBot) { pages.push(ops.join("\n") + "\n"); pageNo += 1; ops = []; y = myTop; drawHead(); }
+      if (i % 2 === 1) rect(mx, y, innerW, rh, [0.97, 0.98, 0.99], null, 0);
+      rect(mx, y, innerW, rh, null, [0.78, 0.83, 0.89], 0.6);
+      for (var c2 = 0; c2 < headers.length; c2++) {
+        var cx2 = mx + c2 * colW;
+        if (c2 > 0) rect(cx2, y, 0.6, rh, [0.78, 0.83, 0.89], null, 0);
+        var arr = cellLines[c2], cy = y + 3;
+        for (var k = 0; k < arr.length; k++) {
+          var it = arr[k], wv = tw(it.t, it.sz, it.b);
+          var tx = cx2 + 4;
+          if (c2 === 3) tx = cx2 + colW - 4 - wv;
+          else if (c2 === 0 || c2 === 1) tx = cx2 + (colW - wv) / 2;
+          var rgb = (c2 === 0 && k > 0) ? [0.38, 0.45, 0.55] : [0.08, 0.12, 0.2];
+          ops.push("q " + cx2.toFixed(2) + " " + (pageH - (y + rh)).toFixed(2) + " " + colW.toFixed(2) + " " + rh.toFixed(2) + " re W n BT " + (it.b ? "/F2" : "/F1") + " " + it.sz + " Tf " + rgb[0] + " " + rgb[1] + " " + rgb[2] + " rg " + tx.toFixed(2) + " " + (pageH - (cy + it.sz)).toFixed(2) + " Td (" + esc(it.t) + ") Tj ET Q");
+          cy += it.sz + 2.8;
+        }
+      }
+      y += rh;
+    }
+
+    rect(mx, y + 8, innerW, 26, [0.92, 0.99, 0.96], [0.1, 0.6, 0.4], 0.9);
+    var totTxt = "TOTAL: Rs. " + total.toLocaleString("en-IN");
+    ops.push("BT /F2 10 Tf 0.02 0.42 0.25 rg " + (mx + innerW - 8 - tw(totTxt, 10, true)).toFixed(2) + " " + (pageH - (y + 25)).toFixed(2) + " Td (" + esc(totTxt) + ") Tj ET");
+    pages.push(ops.join("\n") + "\n");
+
+    var objs = [], addObj = function (b) { objs.push(b); return objs.length; };
+    var catId = addObj(""), pagesId = addObj(""), f1Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"), f2Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"), pageIds = [];
+    for (var p = 0; p < pages.length; p++) {
+      var st = pages[p], cId = addObj("<< /Length " + st.length + " >>\nstream\n" + st + "endstream");
+      pageIds.push(addObj("<< /Type /Page /Parent " + pagesId + " 0 R /MediaBox [0 0 " + pageW + " " + pageH + "] /Resources << /Font << /F1 " + f1Id + " 0 R /F2 " + f2Id + " 0 R >> >> /Contents " + cId + " 0 R >>"));
+    }
+    objs[catId - 1] = "<< /Type /Catalog /Pages " + pagesId + " 0 R >>";
+    objs[pagesId - 1] = "<< /Type /Pages /Kids [" + pageIds.map(function (id) { return id + " 0 R"; }).join(" ") + "] /Count " + pageIds.length + " >>";
+    var pdf = "%PDF-1.4\n", offsets = [0];
+    for (var i = 0; i < objs.length; i++) { offsets.push(pdf.length); pdf += (i + 1) + " 0 obj\n" + objs[i] + "\nendobj\n"; }
+    var xref = pdf.length;
+    pdf += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+    for (var j = 1; j <= objs.length; j++) pdf += String(offsets[j]).padStart(10, "0") + " 00000 n \n";
+    pdf += "trailer\n<< /Size " + (objs.length + 1) + " /Root " + catId + " 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+    var bytes = new Uint8Array(pdf.length);
+    for (var k = 0; k < pdf.length; k++) bytes[k] = pdf.charCodeAt(k) & 0xff;
+    var blob = new Blob([bytes], { type: "application/pdf" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "MaSuFa_Supplier_" + kind + "_" + window._supActivePreset + ".pdf";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+  }
+
+  window.openSupplierSubReportPdf = function () {
+    if (window._supSubTab === "PAYMENT") {
+      buildPremiumSupplierPdf("PAYMENT", "SUPPLIER PAYMENT REPORT", [0.14, 0.25, 0.56], [0.87, 0.92, 1]);
+    } else {
+      buildPremiumSupplierPdf("PURCHASE", "SUPPLIER PURCHASE REPORT", [0.05, 0.42, 0.39], [0.86, 0.97, 0.95]);
+    }
+  };
+
+  window.openSupplierDateRangeA4Pdf = function () {
+    window.openSupplierSubReportPdf();
+  };
+
+  // Ensure ALL is selected by default when entering feed-suppliers
+  var origNav = window.navigateTo;
+  if (typeof origNav === "function") {
+    window.navigateTo = function (pageId, isGoingBack) {
+      var res = origNav.apply(this, arguments);
+      if (pageId === "feed-suppliers") {
+        var fInp = document.getElementById("sup-range-from");
+        var tInp = document.getElementById("sup-range-to");
+        var box = document.getElementById("sup-custom-date-box");
+        if (fInp) fInp.value = "";
+        if (tInp) tInp.value = "";
+        if (box) box.classList.add("hidden");
+        setPresetUi("ALL");
+        renderSplitSupplierReport();
+      }
+      return res;
+    };
+  }
+
+  setInterval(function () {
+    var sec = document.getElementById("page-feed-suppliers");
+    if (sec && !sec.classList.contains("hidden")) {
+      renderSplitSupplierReport();
+    }
+  }, 600);
+})();
+</script>
+
+
+<script>
+// ==================== UNIVERSAL FILTER-AWARE PREMIUM A4 PDF ENGINE ====================
+(function () {
+  var HELV_W = {
+    " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
+    "0":556,"1":556,"2":556,"3":556,"4":556,"5":556,"6":556,"7":556,"8":556,"9":556,":":278,";":278,"<":584,"=":584,">":584,"?":556,
+    "@":1015,"A":667,"B":667,"C":722,"D":722,"E":667,"F":611,"G":778,"H":722,"I":278,"J":500,"K":667,"L":556,"M":833,"N":722,"O":778,
+    "P":667,"Q":778,"R":722,"S":667,"T":611,"U":722,"V":667,"W":944,"X":667,"Y":667,"Z":611,"[":278,"\\":278,"]":278,"^":469,"_":556,
+    "`":333,"a":556,"b":556,"c":500,"d":556,"e":556,"f":278,"g":556,"h":556,"i":222,"j":222,"k":500,"l":222,"m":833,"n":556,"o":556,
+    "p":556,"q":556,"r":333,"s":500,"t":278,"u":556,"v":500,"w":722,"x":500,"y":556,"z":500,"{":334,"|":260,"}":334,"~":584
+  };
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/₹/g, "Rs. ").replace(/•/g, " - ").replace(/→/g, " -> ").replace(/[–—]/g, "-")
+      .replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim()
+      .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  }
+  function tw(s, sz, b) {
+    var t = String(s || "").replace(/[^\x20-\x7E]/g, " "), u = 0;
+    for (var i = 0; i < t.length; i++) u += (HELV_W[t[i]] || 560);
+    return (u / 1000) * sz * (b ? 1.07 : 1.01);
+  }
+  function wrap(txt, sz, w, b) {
+    var clean = String(txt || "").replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim();
+    if (!clean) return [""];
+    var words = clean.split(" "), lines = [], cur = "";
+    for (var i = 0; i < words.length; i++) {
+      var cand = cur ? cur + " " + words[i] : words[i];
+      if (tw(cand, sz, b) <= Math.max(20, w)) cur = cand;
+      else { if (cur) lines.push(cur); cur = words[i]; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function savePdfBlob(fileName, pagesOps, pageW, pageH) {
+    var objs = [], addObj = function (b) { objs.push(b); return objs.length; };
+    var catId = addObj(""), pagesId = addObj(""), f1Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"), f2Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"), pageIds = [];
+    for (var p = 0; p < pagesOps.length; p++) {
+      var st = pagesOps[p], cId = addObj("<< /Length " + st.length + " >>\nstream\n" + st + "endstream");
+      pageIds.push(addObj("<< /Type /Page /Parent " + pagesId + " 0 R /MediaBox [0 0 " + pageW + " " + pageH + "] /Resources << /Font << /F1 " + f1Id + " 0 R /F2 " + f2Id + " 0 R >> >> /Contents " + cId + " 0 R >>"));
+    }
+    objs[catId - 1] = "<< /Type /Catalog /Pages " + pagesId + " 0 R >>";
+    objs[pagesId - 1] = "<< /Type /Pages /Kids [" + pageIds.map(function (id) { return id + " 0 R"; }).join(" ") + "] /Count " + pageIds.length + " >>";
+    var pdf = "%PDF-1.4\n", offsets = [0];
+    for (var i = 0; i < objs.length; i++) { offsets.push(pdf.length); pdf += (i + 1) + " 0 obj\n" + objs[i] + "\nendobj\n"; }
+    var xref = pdf.length;
+    pdf += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+    for (var j = 1; j <= objs.length; j++) pdf += String(offsets[j]).padStart(10, "0") + " 00000 n \n";
+    pdf += "trailer\n<< /Size " + (objs.length + 1) + " /Root " + catId + " 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+    var bytes = new Uint8Array(pdf.length);
+    for (var k = 0; k < pdf.length; k++) bytes[k] = pdf.charCodeAt(k) & 0xff;
+    var blob = new Blob([bytes], { type: "application/pdf" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+  }
+
+  window.openSingleSupplierA4Pdf = function () {
+    var supName = String(window._selectedSupplierDetailName || (document.getElementById("sup-detail-name-title") && document.getElementById("sup-detail-name-title").textContent) || "SUPPLIER").trim().toUpperCase();
+    var mode = String(window._supDetailRangeMode || "ALL").toUpperCase();
+    var fromVal = (document.getElementById("sup-detail-from") && document.getElementById("sup-detail-from").value) || "";
+    var toVal = (document.getElementById("sup-detail-to") && document.getElementById("sup-detail-to").value) || "";
+    var bagKg = window.BAG_WEIGHT_KG || 50;
+    var farmName = (window.appData && appData.settings && appData.settings.farmName) || "MaSuFa Poultry Farm Pvt. Ltd.";
+    if (/MOBICARE/i.test(farmName)) farmName = "MaSuFa Poultry Farm Pvt. Ltd.";
+
+    function inSelectedRange(dt) {
+      if (!dt) return false;
+      if (mode === "ALL") return true;
+      if (fromVal && dt < fromVal) return false;
+      if (toVal && dt > toVal) return false;
+      return true;
+    }
+
+    var rows = [], totalAmt = 0, totalPaid = 0;
+    (appData.feedPurchases || []).forEach(function (p) {
+      var pSup = String(p.supplier || p.company || "").trim().toUpperCase();
+      if (pSup !== supName || !inSelectedRange(p.date || "")) return;
+      var bags = Number(p.bags || 0);
+      var amt = Math.round(bags * Number(p.rate || 0));
+      totalAmt += amt;
+      var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(p.date) : p.date;
+      var tm = typeof getEntryTime === "function" ? getEntryTime(p) : "";
+      rows.push([dt + "\n(" + tm + ")", "FEED BUY", (p.type || "MASH") + " - " + bags + " Bags (" + Math.round(bags * bagKg) + " Kg)", "Rs. " + amt.toLocaleString("en-IN"), "Rs. 0"]);
+    });
+
+    (appData.expenses || []).forEach(function (ex) {
+      var eSup = String(ex.supplier || "CASH PURCHASE").trim().toUpperCase();
+      if (eSup !== supName || !inSelectedRange(ex.date || "")) return;
+      var amt = Math.round(Number(ex.amount || 0));
+      totalAmt += amt;
+      var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(ex.date) : ex.date;
+      var tm = typeof getEntryTime === "function" ? getEntryTime(ex) : "";
+      rows.push([dt + "\n(" + tm + ")", ex.category || "EXPENSE", (ex.notes || "EXPENSE") + (ex.quantity ? " (" + ex.quantity + ")" : ""), "Rs. " + amt.toLocaleString("en-IN"), "Rs. 0"]);
+    });
+
+    (appData.supplierPayments || []).forEach(function (sp) {
+      var noteU = String(sp.notes || "").trim().toUpperCase();
+      if (noteU.indexOf(supName) !== 0 || !inSelectedRange(sp.date || "")) return;
+      var amt = Math.round(Number(sp.amount || 0));
+      totalPaid += amt;
+      var dt = typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(sp.date) : sp.date;
+      var tm = typeof getEntryTime === "function" ? getEntryTime(sp) : "";
+      rows.push([dt + "\n(" + tm + ")", "PAYMENT", sp.method || "UPI", "Rs. 0", "Rs. " + amt.toLocaleString("en-IN")]);
+    });
+
+    var due = Math.round(totalAmt - totalPaid);
+    var headers = ["DATE / TIME", "TYPE", "PARTICULARS", "AMOUNT", "PAID"];
+    var colW = [92, 82, 225, 70, 70];
+    var pageW = 595.28, pageH = 841.89, mx = 28, myTop = 28, myBot = 34, innerW = pageW - mx * 2;
+    var sf = innerW / colW.reduce(function (a, b) { return a + b; }, 0);
+    colW = colW.map(function (w) { return w * sf; });
+
+    var pages = [], ops = [], y = myTop, pageNo = 1;
+    function rect(x, ty, w, h, fill, stroke, sw) {
+      ops.push("q");
+      if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
+      if (stroke) { ops.push((sw || 0.7) + " w"); ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG"); }
+      ops.push(x.toFixed(2) + " " + (pageH - (ty + h)).toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
+      if (fill && stroke) ops.push("B"); else if (fill) ops.push("f"); else if (stroke) ops.push("S");
+      ops.push("Q");
+    }
+
+    function drawHead() {
+      rect(mx, y, innerW, 56, [0.05, 0.36, 0.38], [0.05, 0.36, 0.38], 1);
+      rect(mx, y + 52, innerW, 4, [0.95, 0.65, 0.14], null, 0);
+      ops.push("BT /F2 13 Tf 1 1 1 rg " + (mx + 10) + " " + (pageH - (y + 22)) + " Td (" + esc(farmName) + ") Tj ET");
+      ops.push("BT /F1 8.5 Tf 0.9 0.99 0.97 rg " + (mx + 10) + " " + (pageH - (y + 40)) + " Td (" + esc(supName + " LEDGER | Filter: " + mode + (fromVal ? " (" + fromVal + " to " + toVal + ")" : "") + " | Page " + pageNo) + ") Tj ET");
+      y += 64;
+
+      var kW = (innerW - 12) / 3;
+      var kData = [
+        ["TOTAL AMOUNT", "Rs. " + totalAmt.toLocaleString("en-IN"), [1, 0.93, 0.95], [0.7, 0.1, 0.22]],
+        ["PAID", "Rs. " + totalPaid.toLocaleString("en-IN"), [0.92, 0.99, 0.96], [0.02, 0.45, 0.25]],
+        ["DUE", "Rs. " + due.toLocaleString("en-IN"), [1, 0.97, 0.86], [0.55, 0.28, 0.02]]
+      ];
+      for (var k = 0; k < 3; k++) {
+        var kx = mx + k * (kW + 6);
+        rect(kx, y, kW, 38, kData[k][2], [0.75, 0.82, 0.88], 0.7);
+        var l1 = kData[k][0], l2 = kData[k][1];
+        ops.push("BT /F2 7.5 Tf 0.3 0.35 0.42 rg " + (kx + (kW - tw(l1, 7.5, true)) / 2).toFixed(2) + " " + (pageH - (y + 14)).toFixed(2) + " Td (" + esc(l1) + ") Tj ET");
+        ops.push("BT /F2 10.5 Tf " + kData[k][3][0] + " " + kData[k][3][1] + " " + kData[k][3][2] + " rg " + (kx + (kW - tw(l2, 10.5, true)) / 2).toFixed(2) + " " + (pageH - (y + 30)).toFixed(2) + " Td (" + esc(l2) + ") Tj ET");
+      }
+      y += 46;
+
+      rect(mx, y, innerW, 24, [0.87, 0.95, 0.99], [0.52, 0.64, 0.76], 0.8);
+      var cx = mx;
+      for (var c = 0; c < headers.length; c++) {
+        var cw = colW[c];
+        if (c > 0) rect(cx, y, 0.6, 24, [0.52, 0.64, 0.76], null, 0);
+        var htw = tw(headers[c], 7.8, true);
+        ops.push("BT /F2 7.8 Tf 0.08 0.12 0.2 rg " + (cx + (cw - htw) / 2).toFixed(2) + " " + (pageH - (y + 16)).toFixed(2) + " Td (" + esc(headers[c]) + ") Tj ET");
+        cx += cw;
+      }
+      y += 24;
+    }
+
+    drawHead();
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var cellLines = r.map(function (cell, idx) {
+        var parts = String(cell || "").split("\n"), out = [];
+        for (var p = 0; p < parts.length; p++) {
+          var sz = (idx === 0 && p === 1) ? 6.6 : 7.8;
+          var wr = wrap(parts[p], sz, colW[idx] - 6, idx >= 3 || (idx === 0 && p === 0));
+          for (var w = 0; w < wr.length; w++) out.push({ t: wr[w], sz: sz, b: idx >= 3 || (idx === 0 && p === 0) });
+        }
+        return out;
+      });
+      var maxL = cellLines.reduce(function (m, a) { return Math.max(m, a.length); }, 1);
+      var rh = Math.max(24, maxL * 10.4 + 6);
+      if (y + rh > pageH - myBot) { pages.push(ops.join("\n") + "\n"); pageNo += 1; ops = []; y = myTop; drawHead(); }
+      if (i % 2 === 1) rect(mx, y, innerW, rh, [0.97, 0.98, 0.99], null, 0);
+      rect(mx, y, innerW, rh, null, [0.78, 0.83, 0.89], 0.6);
+      var cx2 = mx;
+      for (var c2 = 0; c2 < headers.length; c2++) {
+        var cw2 = colW[c2];
+        if (c2 > 0) rect(cx2, y, 0.6, rh, [0.78, 0.83, 0.89], null, 0);
+        var arr = cellLines[c2], cy = y + 3;
+        for (var k = 0; k < arr.length; k++) {
+          var it = arr[k], wv = tw(it.t, it.sz, it.b);
+          var tx = cx2 + 3;
+          if (c2 >= 3) tx = cx2 + cw2 - 3 - wv;
+          else if (c2 === 0 || c2 === 1) tx = cx2 + (cw2 - wv) / 2;
+          var rgb = (c2 === 0 && k > 0) ? [0.38, 0.45, 0.55] : (c2 === 4 ? [0.02, 0.45, 0.25] : [0.08, 0.12, 0.2]);
+          ops.push("q " + cx2.toFixed(2) + " " + (pageH - (y + rh)).toFixed(2) + " " + colW[c2].toFixed(2) + " " + rh.toFixed(2) + " re W n BT " + (it.b ? "/F2" : "/F1") + " " + it.sz + " Tf " + rgb[0] + " " + rgb[1] + " " + rgb[2] + " rg " + tx.toFixed(2) + " " + (pageH - (cy + it.sz)).toFixed(2) + " Td (" + esc(it.t) + ") Tj ET Q");
+          cy += it.sz + 2.6;
+        }
+        cx2 += cw2;
+      }
+      y += rh;
+    }
+
+    if (!rows.length) {
+      rect(mx, y, innerW, 28, [1, 1, 1], [0.78, 0.83, 0.89], 0.6);
+      var msg = "No entries found for " + supName + " in " + mode + " filter.";
+      ops.push("BT /F2 9 Tf 0.35 0.4 0.48 rg " + (mx + (innerW - tw(msg, 9, true)) / 2).toFixed(2) + " " + (pageH - (y + 18)).toFixed(2) + " Td (" + esc(msg) + ") Tj ET");
+    }
+
+    pages.push(ops.join("\n") + "\n");
+    savePdfBlob("MaSuFa_" + supName.replace(/\s+/g, "_") + "_" + mode + ".pdf", pages, pageW, pageH);
+  };
+})();
+</script>
+
+
+<script>
+// ==================== MATCH ANDROID STATUS BAR TO APP WHITE/IVORY SURFACE ====================
+(function () {
+  var STATUS_BG = "#faf9f6";
+  var metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (!metaTheme) {
+    metaTheme = document.createElement("meta");
+    metaTheme.name = "theme-color";
+    document.head.appendChild(metaTheme);
+  }
+  metaTheme.content = STATUS_BG;
+
+  function syncCordovaStatusBar() {
+    if (window.StatusBar) {
+      try {
+        if (typeof StatusBar.overlaysWebView === "function") StatusBar.overlaysWebView(false);
+        if (typeof StatusBar.backgroundColorByHexString === "function") StatusBar.backgroundColorByHexString(STATUS_BG);
+        if (typeof StatusBar.styleDefault === "function") StatusBar.styleDefault();
+      } catch (e) {}
+    }
+  }
+
+  document.addEventListener("deviceready", syncCordovaStatusBar, false);
+  window.addEventListener("load", syncCordovaStatusBar);
+  syncCordovaStatusBar();
+})();
+</script>
+
+
+<script>
+// ==================== ROBUST TEXT BACKUP (.TXT) FILE EXPORT (BROWSER + CORDOVA APK) ====================
+(function () {
+  var HEADER = "MASUFA_POULTRY_TEXT_BACKUP_V1::";
+
+  function getTodayStr() {
+    if (typeof getTodayISO === "function") return getTodayISO();
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  function buildBackupPayload() {
+    var snap = (typeof window.getErpDataSnapshot === "function")
+      ? window.getErpDataSnapshot()
+      : (window.appData || {});
+    if (!snap || typeof snap !== "object") snap = {};
+    snap.settings = {
+      farmName: "MASUFA POULTRY FARM PVT. LTD.",
+      phone: "9123360970/8013011282"
+    };
+    return HEADER + JSON.stringify(snap);
+  }
+
+  function writeCordovaFile(fileName, content, onSuccess, onFail) {
+    try {
+      var dirs = [];
+      if (window.cordova && cordova.file) {
+        if (cordova.file.externalDataDirectory) dirs.push(cordova.file.externalDataDirectory);
+        if (cordova.file.dataDirectory) dirs.push(cordova.file.dataDirectory);
+        if (cordova.file.externalRootDirectory) dirs.push(cordova.file.externalRootDirectory + "Download/");
+      }
+      if (!window.resolveLocalFileSystemURL || dirs.length === 0) {
+        onFail && onFail("NO_FS");
+        return;
+      }
+      var idx = 0;
+      function tryNext() {
+        if (idx >= dirs.length) {
+          onFail && onFail("ALL_DIRS_FAILED");
+          return;
+        }
+        var dirUrl = dirs[idx++];
+        window.resolveLocalFileSystemURL(dirUrl, function (dirEntry) {
+          dirEntry.getFile(fileName, { create: true, exclusive: false }, function (fileEntry) {
+            fileEntry.createWriter(function (writer) {
+              writer.onwriteend = function () {
+                onSuccess && onSuccess(fileEntry.nativeURL || (dirUrl + fileName));
+              };
+              writer.onerror = function () {
+                tryNext();
+              };
+              var blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+              writer.write(blob);
+            }, tryNext);
+          }, tryNext);
+        }, tryNext);
+      }
+      tryNext();
+    } catch (e) {
+      onFail && onFail(e);
+    }
+  }
+
+  function triggerBrowserDownload(fileName, content) {
+    var blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    a.rel = "noopener";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+    setTimeout(function () {
+      if (a.parentNode) a.parentNode.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 6000);
+  }
+
+  window.exportTextBackup = function () {
+    var fileName = "MaSuFa_Poultry_Backup_" + getTodayStr() + ".txt";
+    var content = buildBackupPayload();
+
+    if (window.cordova && window.resolveLocalFileSystemURL) {
+      writeCordovaFile(fileName, content, function (savedPath) {
+        if (typeof showToast === "function") showToast("TEXT BACKUP SAVED: " + fileName);
+        if (navigator.share) {
+          try {
+            var blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+            var fileObj = new File([blob], fileName, { type: "text/plain" });
+            if (!navigator.canShare || navigator.canShare({ files: [fileObj] })) {
+              navigator.share({ files: [fileObj], title: fileName }).catch(function () {});
+            }
+          } catch (e) {}
+        }
+      }, function () {
+        triggerBrowserDownload(fileName, content);
+        if (typeof showToast === "function") showToast("TEXT BACKUP SAVED (.TXT)");
+      });
+      return;
+    }
+
+    triggerBrowserDownload(fileName, content);
+    if (typeof showToast === "function") showToast("TEXT BACKUP SAVED (.TXT)");
+  };
 })();
 </script>
 
