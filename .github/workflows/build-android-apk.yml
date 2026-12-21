@@ -65,11 +65,11 @@ jobs:
             cordova platform add android@13.0.0 --no-telemetry
           fi
 
-          cordova plugin add cordova-plugin-file@8.1.3 --no-telemetry
+          cordova plugin add cordova-plugin-file@8.1.0 --no-telemetry
           cordova plugin add cordova-plugin-file-opener2@4.0.0 --no-telemetry
           cordova plugin add cordova-plugin-x-socialsharing@6.0.4 --no-telemetry
-          cordova plugin add cordova-plugin-android-permissions@3.2.0 --no-telemetry
-          cordova plugin add cordova-plugin-statusbar@3.0.0 --no-telemetry
+          cordova plugin add cordova-plugin-android-permissions@1.1.5 --no-telemetry
+          cordova plugin add cordova-plugin-statusbar@2.4.3 --no-telemetry
 
       - name: Build Android APK
         run: |
