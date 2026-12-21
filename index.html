@@ -10401,11 +10401,13 @@ window.addEventListener('storage', (ev) => {
 
 
 
+
+
 <script>
-// ==================== MASUFA MASTER UNIFIED PDF + TXT BACKUP + DATE-WISE ENGINE ====================
+// ==================== MASUFA UNIFIED VECTOR PDF + OPEN-WITH + DATE-WISE ENGINE V3 ====================
 (function () {
-  if (window.__masufaMasterEngineInstalled) return;
-  window.__masufaMasterEngineInstalled = true;
+  if (window.__masufaEngineV3) return;
+  window.__masufaEngineV3 = true;
 
   var BACKUP_HEADER = "MASUFA_POULTRY_TEXT_BACKUP_V1::";
   var STATUS_BG = "#faf9f6";
@@ -10434,22 +10436,25 @@ window.addEventListener('storage', (ev) => {
   window.addEventListener("load", syncCordovaStatusBar);
   syncCordovaStatusBar();
 
-  // 1. Strict Date-Wise Sorting (newest date first, id tie-break descending)
-  function isoKey(item) {
-    if (!item || typeof item !== "object") return "0000-00-00";
-    var d = String(item.date || item.closedDate || "").trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
-    var m = d.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-    if (m) return m[3] + "-" + m[2] + "-" + m[1];
-    return d || "0000-00-00";
+  // 1. STRICT DATE-WISE SORTING (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY)
+  function toIsoDate(val) {
+    if (!val) return "0000-00-00";
+    var s = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    var m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (m) return m[3] + "-" + String(m[2]).padStart(2, "0") + "-" + String(m[1]).padStart(2, "0");
+    return "0000-00-00";
   }
 
   function sortDesc(arr) {
     if (!Array.isArray(arr)) return arr;
     arr.sort(function (a, b) {
-      var da = isoKey(a), db = isoKey(b);
+      var da = toIsoDate(a && (a.date || a.closedDate));
+      var db = toIsoDate(b && (b.date || b.closedDate));
       if (da !== db) return db.localeCompare(da);
-      return String((b && b.id) || "").localeCompare(String((a && a.id) || ""));
+      var ta = String((a && a.id) || "");
+      var tb = String((b && b.id) || "");
+      return tb.localeCompare(ta);
     });
     return arr;
   }
@@ -10465,6 +10470,9 @@ window.addEventListener('storage', (ev) => {
     });
   }
 
+  window.sortAllDataDateWise = sortAllDataDateWise;
+
+  // Hook saveData & renderAll
   if (typeof window.saveData === "function") {
     var _origSave = window.saveData;
     window.saveData = function () {
@@ -10481,7 +10489,7 @@ window.addEventListener('storage', (ev) => {
   }
   sortAllDataDateWise();
 
-  // 2. Helpers
+  // Helpers
   function todayISO() {
     if (typeof getTodayISO === "function") return getTodayISO();
     var now = new Date();
@@ -10494,12 +10502,10 @@ window.addEventListener('storage', (ev) => {
     return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : iso;
   }
   function fmtTime(item) {
-    if (typeof getEntryTime === "function") return getEntryTime(item);
-    return "";
+    return (typeof getEntryTime === "function") ? getEntryTime(item) : "";
   }
   function fmtINR(v) {
-    if (typeof formatINR === "function") return formatINR(v);
-    return "Rs. " + Math.round(Number(v) || 0).toLocaleString("en-IN");
+    return (typeof formatINR === "function") ? formatINR(v) : ("Rs. " + Math.round(Number(v) || 0).toLocaleString("en-IN"));
   }
   function toast(msg) {
     if (typeof showToast === "function") showToast(msg);
@@ -10510,39 +10516,25 @@ window.addEventListener('storage', (ev) => {
     return /MOBICARE/i.test(n) ? "MaSuFa Poultry Farm Pvt. Ltd." : n;
   }
 
-  // 3. True Text (.TXT) Backup Export & Import
+  // 2. TRUE .TXT BACKUP EXPORT
   window.exportTextBackup = function () {
     try { sortAllDataDateWise(); } catch (e) {}
     var snap = (typeof window.getErpDataSnapshot === "function")
       ? window.getErpDataSnapshot()
       : JSON.parse(JSON.stringify(window.appData || {}));
     if (!snap || typeof snap !== "object") snap = {};
-    snap.settings = {
-      farmName: "MASUFA POULTRY FARM PVT. LTD.",
-      phone: "9123360970/8013011282"
-    };
+    snap.settings = { farmName: "MASUFA POULTRY FARM PVT. LTD.", phone: "9123360970/8013011282" };
     var content = BACKUP_HEADER + JSON.stringify(snap, null, 2);
     var fileName = "MaSuFa_Poultry_Backup_" + todayISO() + ".txt";
     var blob = new Blob([content], { type: "text/plain;charset=utf-8" });
 
-    function downloadFallback() {
-      try {
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement("a");
-        a.href = url;
-        a.download = fileName;
-        a.setAttribute("download", fileName);
-        a.style.display = "none";
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(function () {
-          if (a.parentNode) a.parentNode.removeChild(a);
-          URL.revokeObjectURL(url);
-        }, 6000);
-        toast("TXT BACKUP READY: " + fileName);
-      } catch (err) {
-        toast("BACKUP FAILED");
-      }
+    function dlTxt() {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = fileName; a.setAttribute("download", fileName);
+      a.style.display = "none"; document.body.appendChild(a); a.click();
+      setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); URL.revokeObjectURL(url); }, 6000);
+      toast("TXT BACKUP READY: " + fileName);
     }
 
     if (window.cordova && cordova.file && window.resolveLocalFileSystemURL) {
@@ -10553,8 +10545,8 @@ window.addEventListener('storage', (ev) => {
         cordova.file.dataDirectory
       ].filter(Boolean);
       var i = 0;
-      function tryNext() {
-        if (i >= dirs.length) { downloadFallback(); return; }
+      function tryDir() {
+        if (i >= dirs.length) { dlTxt(); return; }
         window.resolveLocalFileSystemURL(dirs[i++], function (dirEntry) {
           dirEntry.getFile(fileName, { create: true, exclusive: false }, function (fileEntry) {
             fileEntry.createWriter(function (writer) {
@@ -10567,20 +10559,19 @@ window.addEventListener('storage', (ev) => {
                   }
                 } catch (e) {}
               };
-              writer.onerror = tryNext;
+              writer.onerror = tryDir;
               writer.write(blob);
-            }, tryNext);
-          }, tryNext);
-        }, tryNext);
+            }, tryDir);
+          }, tryDir);
+        }, tryDir);
       }
-      tryNext();
+      tryDir();
       return;
     }
-
-    downloadFallback();
+    dlTxt();
   };
 
-  // 4. Crisp Vector A4 PDF Builder (%PDF-1.4, never blurs on zoom)
+  // 3. CRISP VECTOR A4 PDF GENERATOR (%PDF-1.4, Type1 Helvetica - infinite zoom, zero blur)
   var HELV_W = {
     " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
     "0":556,"1":556,"2":556,"3":556,"4":556,"5":556,"6":556,"7":556,"8":556,"9":556,":":278,";":278,"<":584,"=":584,">":584,"?":556,
@@ -10623,14 +10614,9 @@ window.addEventListener('storage', (ev) => {
     function rect(x, ty, w, h, fill, stroke, sw) {
       ops.push("q");
       if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
-      if (stroke) {
-        ops.push((sw || 0.7) + " w");
-        ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG");
-      }
+      if (stroke) { ops.push((sw || 0.7) + " w"); ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG"); }
       ops.push(x.toFixed(2) + " " + (pageH - (ty + h)).toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
-      if (fill && stroke) ops.push("B");
-      else if (fill) ops.push("f");
-      else if (stroke) ops.push("S");
+      if (fill && stroke) ops.push("B"); else if (fill) ops.push("f"); else if (stroke) ops.push("S");
       ops.push("Q");
     }
 
@@ -10682,9 +10668,7 @@ window.addEventListener('storage', (ev) => {
       var maxL = cellLines.reduce(function (m, a) { return Math.max(m, a.length); }, 1);
       var rh = Math.max(24, maxL * 10.2 + 6);
       if (y + rh > pageH - myBot) {
-        pages.push(ops.join("\n") + "\n");
-        pageNo += 1; ops = []; y = myTop;
-        drawHeader(false);
+        pages.push(ops.join("\n") + "\n"); pageNo += 1; ops = []; y = myTop; drawHeader(false);
       }
       if (r % 2 === 1) rect(mx, y, innerW, rh, [0.97, 0.98, 0.99], null, 0);
       rect(mx, y, innerW, rh, null, [0.78, 0.83, 0.89], 0.6);
@@ -10739,10 +10723,11 @@ window.addEventListener('storage', (ev) => {
     return new Blob([bytes], { type: "application/pdf" });
   }
 
-  function openOrDeliverPdf(fileName, blob) {
+  // 4. OPEN WITH ANY APP (Google Chrome / Drive / PDF Viewer chooser)
+  function openWithAppChooser(fileName, blob) {
     var fileObj = (typeof File !== "undefined") ? new File([blob], fileName, { type: "application/pdf" }) : null;
 
-    function browserOpenOrDownload() {
+    function browserOpen() {
       var url = URL.createObjectURL(blob);
       try {
         var win = window.open(url, "_blank");
@@ -10756,27 +10741,50 @@ window.addEventListener('storage', (ev) => {
         a2.href = url; a2.download = fileName; a2.style.display = "none";
         document.body.appendChild(a2); a2.click(); a2.remove();
       }
-      setTimeout(function () { URL.revokeObjectURL(url); }, 12000);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 15000);
       toast("PDF READY: " + fileName);
     }
 
     if (window.cordova && cordova.file && window.resolveLocalFileSystemURL) {
       var dirs = [
+        cordova.file.externalCacheDirectory,
         cordova.file.externalDataDirectory,
         cordova.file.cacheDirectory,
         cordova.file.dataDirectory
       ].filter(Boolean);
       var idx = 0;
       function tryDir() {
-        if (idx >= dirs.length) { browserOpenOrDownload(); return; }
+        if (idx >= dirs.length) {
+          if (fileObj && navigator.share && (!navigator.canShare || navigator.canShare({ files: [fileObj] }))) {
+            navigator.share({ files: [fileObj], title: fileName }).catch(browserOpen);
+          } else {
+            browserOpen();
+          }
+          return;
+        }
         window.resolveLocalFileSystemURL(dirs[idx++], function (dirEntry) {
           dirEntry.getFile(fileName, { create: true, exclusive: false }, function (fileEntry) {
             fileEntry.createWriter(function (writer) {
               writer.onwriteend = function () {
                 var nativeUrl = fileEntry.toURL ? fileEntry.toURL() : (fileEntry.nativeURL || "");
-                toast("PDF SAVED: " + fileName);
-                if (nativeUrl && window.cordova && cordova.plugins && cordova.plugins.fileOpener2 && typeof cordova.plugins.fileOpener2.open === "function") {
-                  cordova.plugins.fileOpener2.open(nativeUrl, "application/pdf", {
+                toast("PDF READY: " + fileName);
+                var fo = window.cordova && cordova.plugins && cordova.plugins.fileOpener2;
+                if (nativeUrl && fo && typeof fo.showOpenWithDialog === "function") {
+                  fo.showOpenWithDialog(nativeUrl, "application/pdf", {
+                    error: function () {
+                      if (typeof fo.open === "function") {
+                        fo.open(nativeUrl, "application/pdf", {
+                          error: function () {
+                            if (fileObj && navigator.share && (!navigator.canShare || navigator.canShare({ files: [fileObj] }))) {
+                              navigator.share({ files: [fileObj], title: fileName }).catch(function () {});
+                            }
+                          }
+                        });
+                      }
+                    }
+                  });
+                } else if (nativeUrl && fo && typeof fo.open === "function") {
+                  fo.open(nativeUrl, "application/pdf", {
                     error: function () {
                       if (fileObj && navigator.share && (!navigator.canShare || navigator.canShare({ files: [fileObj] }))) {
                         navigator.share({ files: [fileObj], title: fileName }).catch(function () {});
@@ -10784,9 +10792,9 @@ window.addEventListener('storage', (ev) => {
                     }
                   });
                 } else if (fileObj && navigator.share && (!navigator.canShare || navigator.canShare({ files: [fileObj] }))) {
-                  navigator.share({ files: [fileObj], title: fileName }).catch(function () {});
+                  navigator.share({ files: [fileObj], title: fileName }).catch(browserOpen);
                 } else {
-                  browserOpenOrDownload();
+                  browserOpen();
                 }
               };
               writer.onerror = tryDir;
@@ -10799,12 +10807,13 @@ window.addEventListener('storage', (ev) => {
       return;
     }
 
-    browserOpenOrDownload();
+    browserOpen();
   }
 
-  function resolveBatch() {
+  function resolveBatch(explicitId) {
     var batches = (window.appData && Array.isArray(appData.batches)) ? appData.batches : [];
-    var b = window.selectedBatchIdForDetails ? batches.find(function (x) { return x.id === window.selectedBatchIdForDetails; }) : null;
+    var id = explicitId || window.selectedBatchIdForDetails;
+    var b = id ? batches.find(function (x) { return x.id === id; }) : null;
     if (!b) {
       var tEl = document.getElementById("detail-batch-title");
       var t = tEl ? String(tEl.textContent || "").trim().toUpperCase() : "";
@@ -10815,7 +10824,7 @@ window.addEventListener('storage', (ev) => {
     return b || null;
   }
 
-  // 5. ALL PDF REPORT ENTRYPOINTS
+  // 5. ALL PDF HANDLERS (100% unified to crisp vector A4 + Open-With dialog)
   window.openBatchFullSummaryA4Pdf = function () {
     var batch = resolveBatch();
     if (!batch) { toast("NO BATCH FOUND"); return; }
@@ -10843,8 +10852,27 @@ window.addEventListener('storage', (ev) => {
       { label: "DEAD", value: String(m.dead || 0), bg: [1, 0.93, 0.95], rgb: [0.7, 0.1, 0.22] },
       { label: "SOLD", value: String(m.soldBirds || 0), bg: [0.92, 0.96, 1], rgb: [0.1, 0.28, 0.62] }
     ];
-    var blob = buildVectorA4Blob(farmName(), batch.name + " FULL SUMMARY REPORT", ["FIELD", "VALUE"], [42, 58], rows, cards, "NET P&L: " + fmtINR(m.batchProfit || 0), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]);
-    openOrDeliverPdf((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_Summary.pdf", blob);
+    openWithAppChooser((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_Summary.pdf", buildVectorA4Blob(farmName(), batch.name + " FULL SUMMARY REPORT", ["FIELD", "VALUE"], [42, 58], rows, cards, "NET P&L: " + fmtINR(m.batchProfit || 0), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]));
+  };
+
+  window.printBatchGrowingChargePdf = function (batchId) {
+    var batch = resolveBatch(batchId);
+    if (!batch) { toast("NO BATCH FOUND"); return; }
+    var m = typeof getBatchMetrics === "function" ? getBatchMetrics(batch) : {};
+    var rows = [
+      ["Batch Name", batch.name || "BATCH"],
+      ["Placement Date", fmtDate(batch.date)],
+      ["Closed Date", batch.closedDate ? fmtDate(batch.closedDate) : "-"],
+      ["Placed Chicks", String(m.placed || 0)],
+      ["Total Mortality", (m.dead || 0) + " (" + (m.mortalityPct || 0) + "%)"],
+      ["Sold Birds", String(m.soldBirds || 0)],
+      ["Total Weight", (m.soldWeightKg || 0) + " Kg"],
+      ["Avg Body Weight", (m.avgBodyWeightKg || 0) + " Kg"],
+      ["Total Feed Eaten", (m.feedEatenKg || 0) + " Kg"],
+      ["FCR / CFCR", (m.fcr || "N/A") + " / " + (m.cfcr || "N/A")],
+      ["Net Batch P&L", fmtINR(m.batchProfit || 0)]
+    ];
+    openWithAppChooser((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_Growing_Charge.pdf", buildVectorA4Blob(farmName(), batch.name + " GROWING CHARGE REPORT", ["PARTICULAR", "VALUE"], [45, 55], rows, null, "NET P&L: " + fmtINR(m.batchProfit || 0), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]));
   };
 
   window.openBatchHistoryA4Pdf = function () {
@@ -10858,7 +10886,7 @@ window.addEventListener('storage', (ev) => {
     if (tab === "FEED") {
       var rawFeed = [];
       (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).forEach(function (p) {
-        rawFeed.push({ key: (p.date || "") + "__" + (p.id || ""), dt: fmtDate(p.date), tm: fmtTime(p), mash: (p.type || "MASH") + (p.company ? " - " + p.company : ""), sup: p.supplier || p.company || "DIRECT", bags: Number(p.bags || 0) });
+        rawFeed.push({ key: toIsoDate(p.date) + "__" + (p.id || ""), dt: fmtDate(p.date), tm: fmtTime(p), mash: (p.type || "MASH") + (p.company ? " - " + p.company : ""), sup: p.supplier || p.company || "DIRECT", bags: Number(p.bags || 0) });
       });
       rawFeed.sort(function (a, b) { return a.key.localeCompare(b.key); });
       var runB = 0;
@@ -10871,7 +10899,7 @@ window.addEventListener('storage', (ev) => {
       bannerRgb = [0.55, 0.24, 0.05]; headRgb = [1, 0.94, 0.84];
     } else if (tab === "SALES") {
       var totS = 0, totB = 0, totW = 0;
-      (appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).forEach(function (s) {
+      sortDesc((appData.sales || []).filter(function (s) { return s.batchId === batch.id; })).forEach(function (s) {
         var amt = Math.round(Number(s.totalAmount || 0));
         totS += amt; totB += Number(s.birds || 0); totW = +(totW + Number(s.weightKg || 0)).toFixed(2);
         rows.push([fmtDate(s.date) + "\n(" + fmtTime(s) + ")", s.customer || "CUSTOMER", String(s.birds || 0), (s.weightKg || 0) + " Kg @ Rs." + (s.ratePerKg || 0), fmtINR(amt) + " (" + (s.status || "DUE") + ")"]);
@@ -10884,13 +10912,13 @@ window.addEventListener('storage', (ev) => {
     } else {
       var placed = Number(batch.initialChicks) || 0;
       var dMort = {}, dFeed = {}, dSale = {}, dBought = {};
-      (appData.mortalities || []).filter(function (x) { return x.batchId === batch.id; }).forEach(function (x) { dMort[x.date] = (dMort[x.date] || 0) + (Number(x.count) || 0); });
-      (appData.feedConsumption || []).filter(function (c) { return c.batchId === batch.id; }).forEach(function (c) { var kgV = typeof c.kg === "number" ? Number(c.kg) : (Number(c.bags || 0) * bagKg); dFeed[c.date] = +((dFeed[c.date] || 0) + kgV).toFixed(1); });
-      (appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).forEach(function (s) { dSale[s.date] = (dSale[s.date] || 0) + (Number(s.birds) || 0); });
-      (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).forEach(function (p) { dBought[p.date] = +((dBought[p.date] || 0) + (Number(p.bags || 0) * bagKg)).toFixed(1); });
+      (appData.mortalities || []).filter(function (x) { return x.batchId === batch.id; }).forEach(function (x) { dMort[toIsoDate(x.date)] = (dMort[toIsoDate(x.date)] || 0) + (Number(x.count) || 0); });
+      (appData.feedConsumption || []).filter(function (c) { return c.batchId === batch.id; }).forEach(function (c) { var k = toIsoDate(c.date); var kgV = typeof c.kg === "number" ? Number(c.kg) : (Number(c.bags || 0) * bagKg); dFeed[k] = +((dFeed[k] || 0) + kgV).toFixed(1); });
+      (appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).forEach(function (s) { var k = toIsoDate(s.date); dSale[k] = (dSale[k] || 0) + (Number(s.birds) || 0); });
+      (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).forEach(function (p) { var k = toIsoDate(p.date); dBought[k] = +((dBought[k] || 0) + (Number(p.bags || 0) * bagKg)).toFixed(1); });
       var setD = {};
       [dMort, dFeed, dSale, dBought].forEach(function (o) { Object.keys(o).forEach(function (k) { setD[k] = 1; }); });
-      if (Object.keys(setD).length === 0 && batch.date) setD[batch.date] = 1;
+      if (Object.keys(setD).length === 0 && batch.date) setD[toIsoDate(batch.date)] = 1;
       var asc = Object.keys(setD).sort();
       var openB = placed, runM = 0, stockKg = 0, tmp = [];
       asc.forEach(function (dt) {
@@ -10909,8 +10937,7 @@ window.addEventListener('storage', (ev) => {
       cards = [{ label: "LIVE", value: String(m.liveBirds || 0) }, { label: "DEAD", value: String(m.dead || 0) }, { label: "EATEN", value: (m.feedEatenKg || 0) + " Kg" }];
       totalLine = "DAYS: " + rows.length + " | LIVE: " + (m.liveBirds || 0);
     }
-    var blob = buildVectorA4Blob(farmName(), batch.name + " - " + tab + " REPORT", headers, weights, rows, cards, totalLine, bannerRgb, headRgb);
-    openOrDeliverPdf((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_" + tab.replace(/\s+/g, "_") + ".pdf", blob);
+    openWithAppChooser((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_" + tab.replace(/\s+/g, "_") + ".pdf", buildVectorA4Blob(farmName(), batch.name + " - " + tab + " REPORT", headers, weights, rows, cards, totalLine, bannerRgb, headRgb));
   };
 
   window.openSingleSupplierA4Pdf = function () {
@@ -10920,47 +10947,42 @@ window.addEventListener('storage', (ev) => {
     var toVal = (document.getElementById("sup-detail-to") && document.getElementById("sup-detail-to").value) || "";
     var bagKg = window.BAG_WEIGHT_KG || 50;
     function inRange(dt) {
-      if (!dt) return false;
+      var k = toIsoDate(dt);
       if (mode === "ALL") return true;
-      if (fromVal && dt < fromVal) return false;
-      if (toVal && dt > toVal) return false;
+      if (fromVal && k < fromVal) return false;
+      if (toVal && k > toVal) return false;
       return true;
     }
-    var rows = [], totAmt = 0, totPaid = 0;
+    var raw = [], totAmt = 0, totPaid = 0;
     (appData.feedPurchases || []).forEach(function (p) {
-      if (String(p.supplier || p.company || "").trim().toUpperCase() !== supName || !inRange(p.date || "")) return;
-      var bags = Number(p.bags || 0), amt = Math.round(bags * Number(p.rate || 0));
-      totAmt += amt;
-      rows.push([fmtDate(p.date) + "\n(" + fmtTime(p) + ")", "FEED BUY", (p.type || "MASH") + " - " + bags + " Bags (" + Math.round(bags * bagKg) + " Kg)", fmtINR(amt), "Rs. 0"]);
+      if (String(p.supplier || p.company || "").trim().toUpperCase() !== supName || !inRange(p.date)) return;
+      var bags = Number(p.bags || 0), amt = Math.round(bags * Number(p.rate || 0)); totAmt += amt;
+      raw.push({ date: p.date, id: p.id, row: [fmtDate(p.date) + "\n(" + fmtTime(p) + ")", "FEED BUY", (p.type || "MASH") + " - " + bags + " Bags (" + Math.round(bags * bagKg) + " Kg)", fmtINR(amt), "Rs. 0"] });
     });
     (appData.expenses || []).forEach(function (ex) {
-      if (String(ex.supplier || "CASH PURCHASE").trim().toUpperCase() !== supName || !inRange(ex.date || "")) return;
-      var amt = Math.round(Number(ex.amount || 0));
-      totAmt += amt;
-      rows.push([fmtDate(ex.date) + "\n(" + fmtTime(ex) + ")", ex.category || "EXPENSE", (ex.notes || "EXPENSE") + (ex.quantity ? " (" + ex.quantity + ")" : ""), fmtINR(amt), "Rs. 0"]);
+      if (String(ex.supplier || "CASH PURCHASE").trim().toUpperCase() !== supName || !inRange(ex.date)) return;
+      var amt = Math.round(Number(ex.amount || 0)); totAmt += amt;
+      raw.push({ date: ex.date, id: ex.id, row: [fmtDate(ex.date) + "\n(" + fmtTime(ex) + ")", ex.category || "EXPENSE", (ex.notes || "EXPENSE") + (ex.quantity ? " (" + ex.quantity + ")" : ""), fmtINR(amt), "Rs. 0"] });
     });
     (appData.supplierPayments || []).forEach(function (sp) {
-      if (String(sp.notes || "").trim().toUpperCase().indexOf(supName) !== 0 || !inRange(sp.date || "")) return;
-      var amt = Math.round(Number(sp.amount || 0));
-      totPaid += amt;
-      rows.push([fmtDate(sp.date) + "\n(" + fmtTime(sp) + ")", "PAYMENT", sp.method || "UPI", "Rs. 0", fmtINR(amt)]);
+      if (String(sp.notes || "").trim().toUpperCase().indexOf(supName) !== 0 || !inRange(sp.date)) return;
+      var amt = Math.round(Number(sp.amount || 0)); totPaid += amt;
+      raw.push({ date: sp.date, id: sp.id, row: [fmtDate(sp.date) + "\n(" + fmtTime(sp) + ")", "PAYMENT", sp.method || "UPI", "Rs. 0", fmtINR(amt)] });
     });
+    sortDesc(raw);
     var due = Math.round(totAmt - totPaid);
-    var cards = [{ label: "TOTAL", value: fmtINR(totAmt) }, { label: "PAID", value: fmtINR(totPaid) }, { label: "DUE", value: fmtINR(due) }];
-    var blob = buildVectorA4Blob(farmName(), supName + " LEDGER (" + mode + ")", ["DATE", "TYPE", "PARTICULARS", "AMOUNT", "PAID"], [18, 15, 39, 14, 14], rows, cards, "DUE: " + fmtINR(due), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]);
-    openOrDeliverPdf("MaSuFa_" + supName.replace(/[^a-zA-Z0-9_-]/g, "_") + "_" + mode + ".pdf", blob);
+    openWithAppChooser("MaSuFa_" + supName.replace(/[^a-zA-Z0-9_-]/g, "_") + "_" + mode + ".pdf", buildVectorA4Blob(farmName(), supName + " LEDGER (" + mode + ")", ["DATE", "TYPE", "PARTICULARS", "AMOUNT", "PAID"], [18, 15, 39, 14, 14], raw.map(function (x) { return x.row; }), [{ label: "TOTAL", value: fmtINR(totAmt) }, { label: "PAID", value: fmtINR(totPaid) }, { label: "DUE", value: fmtINR(due) }], "DUE: " + fmtINR(due), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]));
   };
 
   window.openSupplierSubReportPdf = function () {
     var isPay = (window._supSubTab === "PAYMENT");
     var rows = [], tot = 0;
     if (isPay) {
-      (appData.supplierPayments || []).forEach(function (sp) {
+      sortDesc((appData.supplierPayments || []).slice()).forEach(function (sp) {
         var amt = Math.round(Number(sp.amount || 0)); tot += amt;
         rows.push([fmtDate(sp.date) + "\n(" + fmtTime(sp) + ")", sp.method || "UPI", sp.notes || "PAYMENT", fmtINR(amt)]);
       });
-      var b1 = buildVectorA4Blob(farmName(), "SUPPLIER PAYMENT REPORT", ["DATE", "METHOD", "NOTES", "PAID"], [22, 16, 42, 20], rows, [{ label: "TOTAL PAID", value: fmtINR(tot) }], "TOTAL PAID: " + fmtINR(tot), [0.02, 0.45, 0.32], [0.87, 0.98, 0.93]);
-      openOrDeliverPdf("MaSuFa_Supplier_Payment_Report.pdf", b1);
+      openWithAppChooser("MaSuFa_Supplier_Payment_Report.pdf", buildVectorA4Blob(farmName(), "SUPPLIER PAYMENT REPORT", ["DATE", "METHOD", "NOTES", "PAID"], [22, 16, 42, 20], rows, [{ label: "TOTAL PAID", value: fmtINR(tot) }], "TOTAL PAID: " + fmtINR(tot), [0.02, 0.45, 0.32], [0.87, 0.98, 0.93]));
       return;
     }
     var days = (typeof getFilteredSupplierDayRows === "function") ? getFilteredSupplierDayRows() : [];
@@ -10968,38 +10990,35 @@ window.addEventListener('storage', (ev) => {
       var amt = Math.round((d.feedAmt || 0) + (d.chicksAmt || 0)); tot += amt;
       rows.push([fmtDate(d.date), (d.feedBags || 0) + " Bags", (d.chicksCount || 0) + " Birds", fmtINR(amt)]);
     });
-    var b2 = buildVectorA4Blob(farmName(), "DATE-WISE FEED & CHICKS REPORT", ["DATE", "FEED", "CHICKS", "AMOUNT"], [25, 25, 25, 25], rows, [{ label: "TOTAL", value: fmtINR(tot) }], "TOTAL: " + fmtINR(tot), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]);
-    openOrDeliverPdf("MaSuFa_Supplier_Purchase_Report.pdf", b2);
+    openWithAppChooser("MaSuFa_Supplier_Purchase_Report.pdf", buildVectorA4Blob(farmName(), "DATE-WISE FEED & CHICKS REPORT", ["DATE", "FEED", "CHICKS", "AMOUNT"], [25, 25, 25, 25], rows, [{ label: "TOTAL", value: fmtINR(tot) }], "TOTAL: " + fmtINR(tot), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]));
   };
 
   window.openSupplierDateRangeA4Pdf = function () {
     var days = (typeof getFilteredSupplierDayRows === "function") ? getFilteredSupplierDayRows() : [];
     var rows = [], totDue = 0, totPaid = 0;
     days.forEach(function (d) {
-      var due = Math.round((d.feedAmt || 0) + (d.chicksAmt || 0));
-      var paid = Math.round(d.paidAmt || 0);
+      var due = Math.round((d.feedAmt || 0) + (d.chicksAmt || 0)), paid = Math.round(d.paidAmt || 0);
       totDue += due; totPaid += paid;
       rows.push([fmtDate(d.date), (d.feedBags || 0) + "B", (d.chicksCount || 0) + " Birds", fmtINR(due), fmtINR(paid), fmtINR(due - paid)]);
     });
     var baki = Math.round(totDue - totPaid);
-    var blob = buildVectorA4Blob(farmName(), "SUPPLIER DATE RANGE REPORT", ["DATE", "FEED", "CHICKS", "DUE", "PAID", "BAKI"], [18, 13, 15, 18, 18, 18], rows, [{ label: "DUE", value: fmtINR(totDue) }, { label: "PAID", value: fmtINR(totPaid) }, { label: "BAKI", value: fmtINR(baki) }], "BAKI: " + fmtINR(baki), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]);
-    openOrDeliverPdf("MaSuFa_Supplier_DateRange_Report.pdf", blob);
+    openWithAppChooser("MaSuFa_Supplier_DateRange_Report.pdf", buildVectorA4Blob(farmName(), "SUPPLIER DATE RANGE REPORT", ["DATE", "FEED", "CHICKS", "DUE", "PAID", "BAKI"], [18, 13, 15, 18, 18, 18], rows, [{ label: "DUE", value: fmtINR(totDue) }, { label: "PAID", value: fmtINR(totPaid) }, { label: "BAKI", value: fmtINR(baki) }], "BAKI: " + fmtINR(baki), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]));
   };
 
   window.openSupplierDueFullPagePdf = function () {
-    var rows = [], tot = 0;
+    var raw = [], tot = 0;
     (appData.feedPurchases || []).forEach(function (p) {
       var amt = Math.round(Number(p.bags || 0) * Number(p.rate || 0)); tot += amt;
-      rows.push([fmtDate(p.date), "FEED DUE", p.supplier || "SUPPLIER", (p.type || "FEED") + " " + p.bags + "B", fmtINR(amt)]);
+      raw.push({ date: p.date, id: p.id, row: [fmtDate(p.date), "FEED DUE", p.supplier || "SUPPLIER", (p.type || "FEED") + " " + p.bags + "B", fmtINR(amt)] });
     });
     (appData.batches || []).forEach(function (b) {
       var extra = Number(b.extraChicks || 0);
       var billed = (typeof b.billedChicks === "number") ? b.billedChicks : Math.max(0, Number(b.initialChicks || 0) - extra);
       var amt = Math.round(billed * Number(b.chickRate || 0)); tot += amt;
-      rows.push([fmtDate(b.date), "CHICKS DUE", b.supplier || "HATCHERY", b.name + " " + billed + "C", fmtINR(amt)]);
+      raw.push({ date: b.date, id: b.id, row: [fmtDate(b.date), "CHICKS DUE", b.supplier || "HATCHERY", b.name + " " + billed + "C", fmtINR(amt)] });
     });
-    var blob = buildVectorA4Blob(farmName(), "SUPPLIER DUE (PABE) REPORT", ["DATE", "TYPE", "SUPPLIER", "DETAILS", "AMOUNT"], [17, 16, 25, 24, 18], rows, [{ label: "TOTAL DUE", value: fmtINR(tot) }], "TOTAL DUE: " + fmtINR(tot), [0.55, 0.12, 0.22], [1, 0.92, 0.94]);
-    openOrDeliverPdf("MaSuFa_Supplier_Due_Report.pdf", blob);
+    sortDesc(raw);
+    openWithAppChooser("MaSuFa_Supplier_Due_Report.pdf", buildVectorA4Blob(farmName(), "SUPPLIER DUE (PABE) REPORT", ["DATE", "TYPE", "SUPPLIER", "DETAILS", "AMOUNT"], [17, 16, 25, 24, 18], raw.map(function (x) { return x.row; }), [{ label: "TOTAL DUE", value: fmtINR(tot) }], "TOTAL DUE: " + fmtINR(tot), [0.55, 0.12, 0.22], [1, 0.92, 0.94]));
   };
 
   window.openCustomerLedgerDateRangeA4Pdf = function () {
@@ -11010,8 +11029,7 @@ window.addEventListener('storage', (ev) => {
     var rows = entries.map(function (it) {
       return [it.displayDate || fmtDate(it.date), it.type || "ENTRY", it.desc || "", it.debit ? fmtINR(it.debit) : "-", it.credit ? fmtINR(it.credit) : "-"];
     });
-    var blob = buildVectorA4Blob(farmName(), "CUSTOMER LEDGER - " + cust.name, ["DATE", "TYPE", "DETAILS", "BILLED", "PAID"], [17, 16, 37, 15, 15], rows, [{ label: "BILLED", value: fmtINR(cm.totalBilled) }, { label: "PAID", value: fmtINR(cm.totalPaid) }, { label: "DUE", value: fmtINR(cm.balanceDue) }], "DUE: " + fmtINR(cm.balanceDue), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]);
-    openOrDeliverPdf("MaSuFa_Customer_" + String(cust.name || "LEDGER").replace(/[^a-zA-Z0-9_-]/g, "_") + ".pdf", blob);
+    openWithAppChooser("MaSuFa_Customer_" + String(cust.name || "LEDGER").replace(/[^a-zA-Z0-9_-]/g, "_") + ".pdf", buildVectorA4Blob(farmName(), "CUSTOMER LEDGER - " + cust.name, ["DATE", "TYPE", "DETAILS", "BILLED", "PAID"], [17, 16, 37, 15, 15], rows, [{ label: "BILLED", value: fmtINR(cm.totalBilled) }, { label: "PAID", value: fmtINR(cm.totalPaid) }, { label: "DUE", value: fmtINR(cm.balanceDue) }], "DUE: " + fmtINR(cm.balanceDue), [0.05, 0.36, 0.38], [0.87, 0.95, 0.99]));
   };
 
   window.openFeedLogPdfPopup = function () {
@@ -11020,46 +11038,47 @@ window.addEventListener('storage', (ev) => {
     var bagKg = window.BAG_WEIGHT_KG || 50;
     var rows = [], tot = 0;
     if (isBuy) {
-      (appData.feedPurchases || []).filter(function (p) { return bFilter === "ALL" || p.batchId === bFilter; }).forEach(function (p) {
+      sortDesc((appData.feedPurchases || []).filter(function (p) { return bFilter === "ALL" || p.batchId === bFilter; })).forEach(function (p) {
         var b = (appData.batches || []).find(function (x) { return x.id === p.batchId; });
         var bags = Number(p.bags || 0), amt = Math.round(bags * Number(p.rate || 0)); tot += amt;
         rows.push([fmtDate(p.date) + "\n(" + fmtTime(p) + ")", b ? b.name : "BATCH", p.type || "MASH", p.supplier || "DIRECT", bags + "B", fmtINR(amt)]);
       });
-      var b1 = buildVectorA4Blob(farmName(), "BUY FEED LOGS (" + bFilter + ")", ["DATE", "BATCH", "TYPE", "SUPPLIER", "BAGS", "AMOUNT"], [19, 16, 15, 22, 11, 17], rows, [{ label: "TOTAL", value: fmtINR(tot) }], "TOTAL: " + fmtINR(tot), [0.06, 0.27, 0.55], [0.87, 0.93, 1]);
-      openOrDeliverPdf("MaSuFa_Buy_Feed_Logs.pdf", b1);
+      openWithAppChooser("MaSuFa_Buy_Feed_Logs.pdf", buildVectorA4Blob(farmName(), "BUY FEED LOGS (" + bFilter + ")", ["DATE", "BATCH", "TYPE", "SUPPLIER", "BAGS", "AMOUNT"], [19, 16, 15, 22, 11, 17], rows, [{ label: "TOTAL", value: fmtINR(tot) }], "TOTAL: " + fmtINR(tot), [0.06, 0.27, 0.55], [0.87, 0.93, 1]));
       return;
     }
     var totKg = 0;
-    (appData.feedConsumption || []).filter(function (c) { return bFilter === "ALL" || c.batchId === bFilter; }).forEach(function (c) {
+    sortDesc((appData.feedConsumption || []).filter(function (c) { return bFilter === "ALL" || c.batchId === bFilter; })).forEach(function (c) {
       var b = (appData.batches || []).find(function (x) { return x.id === c.batchId; });
       var kg = typeof c.kg === "number" ? c.kg : Math.round(Number(c.bags || 0) * bagKg); totKg += kg;
-      var mort = (appData.mortalities || []).filter(function (m) { return m.batchId === c.batchId && m.date === c.date; }).reduce(function (s, m) { return s + (Number(m.count) || 0); }, 0);
+      var mort = (appData.mortalities || []).filter(function (m) { return m.batchId === c.batchId && toIsoDate(m.date) === toIsoDate(c.date); }).reduce(function (s, m) { return s + (Number(m.count) || 0); }, 0);
       rows.push([fmtDate(c.date) + "\n(" + fmtTime(c) + ")", b ? b.name : "BATCH", mort + " Dead", c.notes || "DAILY FEED", kg + " Kg"]);
     });
-    var b2 = buildVectorA4Blob(farmName(), "FEED CONSUMPTION LOGS (" + bFilter + ")", ["DATE", "BATCH", "MORTALITY", "NOTES", "CONSUMED"], [21, 18, 16, 29, 16], rows, [{ label: "EATEN", value: totKg + " Kg" }], "TOTAL: " + totKg + " Kg", [0.55, 0.24, 0.05], [1, 0.94, 0.84]);
-    openOrDeliverPdf("MaSuFa_Feed_Consumption_Logs.pdf", b2);
+    openWithAppChooser("MaSuFa_Feed_Consumption_Logs.pdf", buildVectorA4Blob(farmName(), "FEED CONSUMPTION LOGS (" + bFilter + ")", ["DATE", "BATCH", "MORTALITY", "NOTES", "CONSUMED"], [21, 18, 16, 29, 16], rows, [{ label: "EATEN", value: totKg + " Kg" }], "TOTAL: " + totKg + " Kg", [0.55, 0.24, 0.05], [1, 0.94, 0.84]));
   };
 
   window.openA4ReportForPage = function (pageKey) {
     if (pageKey === "expenses") {
       var bId = (document.getElementById("expense-batch-filter") && document.getElementById("expense-batch-filter").value) || "ALL";
       var rows = [], tot = 0;
-      (appData.expenses || []).filter(function (ex) { return bId === "ALL" || ex.batchId === bId; }).forEach(function (ex) {
+      sortDesc((appData.expenses || []).filter(function (ex) { return bId === "ALL" || ex.batchId === bId; })).forEach(function (ex) {
         var b = (appData.batches || []).find(function (x) { return x.id === ex.batchId; });
         var amt = Math.round(Number(ex.amount || 0)); tot += amt;
         rows.push([fmtDate(ex.date) + "\n(" + fmtTime(ex) + ")", b ? b.name : "BATCH", ex.category || "EXPENSE", (ex.notes || "") + (ex.quantity ? " (" + ex.quantity + ")" : ""), ex.supplier || "CASH", fmtINR(amt)]);
       });
-      var b1 = buildVectorA4Blob(farmName(), "FARM EXPENSES (" + bId + ")", ["DATE", "BATCH", "CATEGORY", "ITEM / QTY", "SUPPLIER", "AMOUNT"], [18, 15, 17, 22, 13, 15], rows, [{ label: "TOTAL", value: fmtINR(tot) }], "TOTAL: " + fmtINR(tot), [0.24, 0.14, 0.48], [0.92, 0.89, 1]);
-      openOrDeliverPdf("MaSuFa_Expenses_" + bId + ".pdf", b1);
+      openWithAppChooser("MaSuFa_Expenses_" + bId + ".pdf", buildVectorA4Blob(farmName(), "FARM EXPENSES (" + bId + ")", ["DATE", "BATCH", "CATEGORY", "ITEM / QTY", "SUPPLIER", "AMOUNT"], [18, 15, 17, 22, 13, 15], rows, [{ label: "TOTAL", value: fmtINR(tot) }], "TOTAL: " + fmtINR(tot), [0.24, 0.14, 0.48], [0.92, 0.89, 1]));
       return;
     }
     var rows2 = [], tot2 = 0;
-    (appData.sales || []).forEach(function (s) {
+    sortDesc((appData.sales || []).slice()).forEach(function (s) {
       var amt = Math.round(Number(s.totalAmount || 0)); tot2 += amt;
       rows2.push([fmtDate(s.date), s.customer || "CUSTOMER", (s.birds || 0) + " Birds", (s.weightKg || 0) + " Kg", s.status || "DUE", fmtINR(amt)]);
     });
-    var b2 = buildVectorA4Blob(farmName(), "SALES & BILLING REPORT", ["DATE", "CUSTOMER", "BIRDS", "WEIGHT", "STATUS", "AMOUNT"], [17, 27, 13, 14, 12, 17], rows2, [{ label: "TOTAL", value: fmtINR(tot2) }], "TOTAL: " + fmtINR(tot2), [0.08, 0.25, 0.52], [0.87, 0.93, 1]);
-    openOrDeliverPdf("MaSuFa_Sales_Report.pdf", b2);
+    openWithAppChooser("MaSuFa_Sales_Report.pdf", buildVectorA4Blob(farmName(), "SALES & BILLING REPORT", ["DATE", "CUSTOMER", "BIRDS", "WEIGHT", "STATUS", "AMOUNT"], [17, 27, 13, 14, 12, 17], rows2, [{ label: "TOTAL", value: fmtINR(tot2) }], "TOTAL: " + fmtINR(tot2), [0.08, 0.25, 0.52], [0.87, 0.93, 1]));
+  };
+
+  window.downloadOrShareA4ReportPdf = function () {
+    var pageKey = String(window._activeA4Page || "sales").toLowerCase();
+    window.openA4ReportForPage(pageKey);
   };
 })();
 </script>
