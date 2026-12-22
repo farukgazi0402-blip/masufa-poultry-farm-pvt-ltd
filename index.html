@@ -10405,21 +10405,21 @@ window.addEventListener('storage', (ev) => {
 
 
 
+
+
+
+
 <script>
-// ==================== MASUFA PREMIUM A4 VECTOR PDF + OPEN-WITH + DATE-WISE ENGINE V4 ====================
+// ==================== MASUFA STRICT DATE-WISE HISTORY + A4 VECTOR PDF ENGINE V6 ====================
 (function () {
-  if (window.__masufaEngineV4) return;
-  window.__masufaEngineV4 = true;
+  if (window.__masufaEngineV6) return;
+  window.__masufaEngineV6 = true;
 
   var BACKUP_HEADER = "MASUFA_POULTRY_TEXT_BACKUP_V1::";
-  var HELV_W = {
-    " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
-    "0":556,"1":556,"2":556,"3":556,"4":556,"5":556,"6":556,"7":556,"8":556,"9":556,":":278,";":278,"<":584,"=":584,">":584,"?":556,
-    "@":1015,"A":667,"B":667,"C":722,"D":722,"E":667,"F":611,"G":778,"H":722,"I":278,"J":500,"K":667,"L":556,"M":833,"N":722,"O":778,
-    "P":667,"Q":778,"R":722,"S":667,"T":611,"U":722,"V":667,"W":944,"X":667,"Y":667,"Z":611,"[":278,"\\":278,"]":278,"^":469,"_":556,
-    "`":333,"a":556,"b":556,"c":500,"d":556,"e":556,"f":278,"g":556,"h":556,"i":222,"j":222,"k":500,"l":222,"m":833,"n":556,"o":556,
-    "p":556,"q":556,"r":333,"s":500,"t":278,"u":556,"v":500,"w":722,"x":500,"y":500,"z":500,"{":334,"|":260,"}":334,"~":584
-  };
+  var COLLECTIONS = [
+    "sales", "customerPayments", "supplierPayments", "batches",
+    "mortalities", "feedPurchases", "feedAllocations", "feedConsumption", "expenses"
+  ];
 
   function toIsoDate(val) {
     if (!val) return "0000-00-00";
@@ -10430,28 +10430,85 @@ window.addEventListener('storage', (ev) => {
     return "0000-00-00";
   }
 
-  function sortDesc(arr) {
+  function extractTs(item) {
+    if (!item || typeof item !== "object") return 0;
+    if (typeof item.createdAt === "number") return item.createdAt;
+    var m = String(item.id || "").match(/(\d{13})/);
+    return m ? Number(m[1]) : 0;
+  }
+
+  function compareItemsDateWiseDesc(a, b) {
+    var da = toIsoDate(a && (a.date || a.closedDate));
+    var db = toIsoDate(b && (b.date || b.closedDate));
+    if (da !== db) return db.localeCompare(da);
+    var tsa = extractTs(a), tsb = extractTs(b);
+    if (tsa !== tsb) return tsb - tsa;
+    return String((b && b.id) || "").localeCompare(String((a && a.id) || ""));
+  }
+
+  function sortArrayDateWiseDesc(arr) {
     if (!Array.isArray(arr)) return arr;
-    arr.sort(function (a, b) {
-      var da = toIsoDate(a && (a.date || a.closedDate));
-      var db = toIsoDate(b && (b.date || b.closedDate));
-      if (da !== db) return db.localeCompare(da);
-      return String((b && b.id) || "").localeCompare(String((a && a.id) || ""));
-    });
+    arr.sort(compareItemsDateWiseDesc);
     return arr;
   }
 
   function sortAllDataDateWise() {
     var d = window.appData;
     if (!d || typeof d !== "object") return;
-    [
-      "sales", "customerPayments", "supplierPayments", "batches",
-      "mortalities", "feedPurchases", "feedAllocations", "feedConsumption", "expenses"
-    ].forEach(function (k) {
-      if (Array.isArray(d[k])) sortDesc(d[k]);
+    COLLECTIONS.forEach(function (k) {
+      if (Array.isArray(d[k])) sortArrayDateWiseDesc(d[k]);
     });
   }
 
+  // Ensure every rendered transaction container is also strictly sorted date-wise in DOM
+  function sortRenderedContainersDateWise() {
+    var ids = [
+      "sales-list-container",
+      "expenses-list-container",
+      "feed-logs-list",
+      "ledger-transactions-list",
+      "dashboard-recent-activity",
+      "feed-supplier-purchases-list",
+      "sup-detail-entries-list",
+      "sup-due-page-list",
+      "full-reports-list"
+    ];
+    ids.forEach(function (id) {
+      var box = document.getElementById(id);
+      if (!box || box.children.length < 2) return;
+      var kids = Array.prototype.slice.call(box.children);
+      var dated = kids.map(function (el, idx) {
+        var txt = el.textContent || "";
+        var m = txt.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+        var iso = m ? (m[3] + "-" + m[2] + "-" + m[1]) : "0000-00-00";
+        return { el: el, iso: iso, idx: idx };
+      });
+      var hasAnyDate = dated.some(function (x) { return x.iso !== "0000-00-00"; });
+      if (!hasAnyDate) return;
+      dated.sort(function (a, b) {
+        if (a.iso !== b.iso) return b.iso.localeCompare(a.iso);
+        return a.idx - b.idx;
+      });
+      var changed = dated.some(function (x, i) { return x.el !== kids[i]; });
+      if (changed) {
+        dated.forEach(function (x) { box.appendChild(x.el); });
+      }
+    });
+  }
+
+  window.sortAllDataDateWise = sortAllDataDateWise;
+
+  // Hook loadErpDataSnapshot so Firestore/cloud sync also stays strictly date-wise
+  if (typeof window.loadErpDataSnapshot === "function") {
+    var _origLoadSnap = window.loadErpDataSnapshot;
+    window.loadErpDataSnapshot = function () {
+      var res = _origLoadSnap.apply(this, arguments);
+      try { sortAllDataDateWise(); } catch (e) {}
+      return res;
+    };
+  }
+
+  // Hook saveData so every save persists strictly date-wise
   if (typeof window.saveData === "function") {
     var _origSave = window.saveData;
     window.saveData = function () {
@@ -10459,41 +10516,42 @@ window.addEventListener('storage', (ev) => {
       return _origSave.apply(this, arguments);
     };
   }
+
+  // Hook renderAll so every UI render + DOM transaction list is strictly date-wise
   if (typeof window.renderAll === "function") {
     var _origRender = window.renderAll;
     window.renderAll = function () {
       try { sortAllDataDateWise(); } catch (e) {}
-      return _origRender.apply(this, arguments);
+      var out = _origRender.apply(this, arguments);
+      try { sortRenderedContainersDateWise(); } catch (e) {}
+      return out;
     };
   }
+
+  // Also hook individual page renderers if present
+  ["renderSales", "renderExpenses", "renderFeedHub", "renderCustomerLedgerPage", "renderFeedSuppliersPage", "renderBatchDetailsPage"].forEach(function (fnName) {
+    if (typeof window[fnName] === "function") {
+      var _fn = window[fnName];
+      window[fnName] = function () {
+        try { sortAllDataDateWise(); } catch (e) {}
+        var r = _fn.apply(this, arguments);
+        try { sortRenderedContainersDateWise(); } catch (e) {}
+        return r;
+      };
+    }
+  });
+
   sortAllDataDateWise();
 
-  function todayISO() {
-    if (typeof getTodayISO === "function") return getTodayISO();
-    var now = new Date();
-    return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
-  }
-  function fmtDate(iso) {
-    if (!iso) return "";
-    if (typeof formatDateDDMMYYYY === "function") return formatDateDDMMYYYY(iso);
-    var p = String(iso).split("-");
-    return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : iso;
-  }
-  function fmtTime(item) {
-    return (typeof getEntryTime === "function") ? getEntryTime(item) : "";
-  }
-  function fmtINR(v) {
-    return (typeof formatINR === "function") ? formatINR(v) : ("Rs. " + Math.round(Number(v) || 0).toLocaleString("en-IN"));
-  }
-  function toast(msg) {
-    if (typeof showToast === "function") showToast(msg);
-  }
-  function farmName() {
-    var d = window.appData;
-    var n = (d && d.settings && d.settings.farmName) || "MaSuFa Poultry Farm Pvt. Ltd.";
-    return /MOBICARE/i.test(n) ? "MaSuFa Poultry Farm Pvt. Ltd." : n;
-  }
-
+  // Vector A4 PDF (%PDF-1.4, Type1 Helvetica) + direct open/share
+  var HELV_W = {
+    " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
+    "0":556,"1":556,"2":556,"3":556,"4":556,"5":556,"6":556,"7":556,"8":556,"9":556,":":278,";":278,"<":584,"=":584,">":584,"?":556,
+    "@":1015,"A":667,"B":667,"C":722,"D":722,"E":667,"F":611,"G":778,"H":722,"I":278,"J":500,"K":667,"L":556,"M":833,"N":722,"O":778,
+    "P":667,"Q":778,"R":722,"S":667,"T":611,"U":722,"V":667,"W":944,"X":667,"Y":667,"Z":611,"[":278,"\\":278,"]":278,"^":469,"_":556,
+    "`":333,"a":556,"b":556,"c":500,"d":556,"e":556,"f":278,"g":556,"h":556,"i":222,"j":222,"k":500,"l":222,"m":833,"n":556,"o":556,
+    "p":556,"q":556,"r":333,"s":500,"t":278,"u":556,"v":500,"w":722,"x":500,"y":500,"z":500,"{":334,"|":260,"}":334,"~":584
+  };
   function escPdf(s) {
     return String(s == null ? "" : s)
       .replace(/₹/g, "Rs. ").replace(/•/g, " - ").replace(/→/g, " -> ").replace(/[–—]/g, "-")
@@ -10517,6 +10575,25 @@ window.addEventListener('storage', (ev) => {
     if (cur) lines.push(cur);
     return lines;
   }
+  function todayISO() {
+    if (typeof getTodayISO === "function") return getTodayISO();
+    var now = new Date();
+    return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+  }
+  function fmtDate(iso) {
+    if (!iso) return "";
+    if (typeof formatDateDDMMYYYY === "function") return formatDateDDMMYYYY(iso);
+    var p = String(iso).split("-");
+    return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : iso;
+  }
+  function fmtTime(item) { return (typeof getEntryTime === "function") ? getEntryTime(item) : ""; }
+  function fmtINR(v) { return (typeof formatINR === "function") ? formatINR(v) : ("Rs. " + Math.round(Number(v) || 0).toLocaleString("en-IN")); }
+  function toast(msg) { if (typeof showToast === "function") showToast(msg); }
+  function farmName() {
+    var d = window.appData;
+    var n = (d && d.settings && d.settings.farmName) || "MaSuFa Poultry Farm Pvt. Ltd.";
+    return /MOBICARE/i.test(n) ? "MaSuFa Poultry Farm Pvt. Ltd." : n;
+  }
 
   function buildPremiumA4Blob(title, subtitle, headers, colWeights, rows, cards, totalLine, theme) {
     var pageW = 595.28, pageH = 841.89, mx = 26, myTop = 26, myBot = 42, innerW = pageW - mx * 2;
@@ -10535,21 +10612,18 @@ window.addEventListener('storage', (ev) => {
       if (fill && stroke) ops.push("B"); else if (fill) ops.push("f"); else if (stroke) ops.push("S");
       ops.push("Q");
     }
-
     function drawFooter(pNum) {
       var fy = pageH - 24;
       ops.push("BT /F1 7.5 Tf 0.42 0.47 0.54 rg " + mx + " " + (pageH - fy) + " Td (" + escPdf("Generated by MaSuFa Poultry ERP (Vector A4 PDF)") + ") Tj ET");
       var rt = "Page " + pNum;
       ops.push("BT /F2 7.5 Tf 0.42 0.47 0.54 rg " + (pageW - mx - tw(rt, 7.5, true)).toFixed(2) + " " + (pageH - fy) + " Td (" + escPdf(rt) + ") Tj ET");
     }
-
     function drawHeader(includeCards) {
       rect(mx, y, innerW, 56, bannerRgb, bannerRgb, 1);
       rect(mx, y + 52, innerW, 4, accentRgb, null, 0);
       ops.push("BT /F2 13.5 Tf 1 1 1 rg " + (mx + 12) + " " + (pageH - (y + 23)) + " Td (" + escPdf(title) + ") Tj ET");
       ops.push("BT /F1 8.5 Tf 0.95 0.98 1 rg " + (mx + 12) + " " + (pageH - (y + 41)) + " Td (" + escPdf(subtitle) + ") Tj ET");
       y += 66;
-
       if (includeCards && cards && cards.length) {
         var n = cards.length, gap = 6, kw = (innerW - gap * (n - 1)) / n;
         for (var i = 0; i < n; i++) {
@@ -10562,7 +10636,6 @@ window.addEventListener('storage', (ev) => {
         }
         y += 48;
       }
-
       rect(mx, y, innerW, 25, headRgb, [0.58, 0.66, 0.75], 0.8);
       var cx = mx;
       for (var hIdx = 0; hIdx < headers.length; hIdx++) {
@@ -10573,9 +10646,7 @@ window.addEventListener('storage', (ev) => {
       }
       y += 25;
     }
-
     drawHeader(true);
-
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r];
       var cellLines = row.map(function (cell, idx) {
@@ -10590,9 +10661,7 @@ window.addEventListener('storage', (ev) => {
       });
       var maxL = cellLines.reduce(function (m, a) { return Math.max(m, a.length); }, 1);
       var rh = Math.max(25, maxL * 10.6 + 7);
-      if (y + rh > pageH - myBot) {
-        drawFooter(pageNo); pages.push(ops.join("\n") + "\n"); pageNo += 1; ops = []; y = myTop; drawHeader(false);
-      }
+      if (y + rh > pageH - myBot) { drawFooter(pageNo); pages.push(ops.join("\n") + "\n"); pageNo += 1; ops = []; y = myTop; drawHeader(false); }
       if (r % 2 === 1) rect(mx, y, innerW, rh, [0.97, 0.98, 0.99], null, 0);
       rect(mx, y, innerW, rh, null, [0.80, 0.85, 0.90], 0.6);
       var cx2 = mx;
@@ -10600,7 +10669,7 @@ window.addEventListener('storage', (ev) => {
         if (c2 > 0) rect(cx2, y, 0.6, rh, [0.80, 0.85, 0.90], null, 0);
         var arr = cellLines[c2], cy = y + 4;
         for (var k = 0; k < arr.length; k++) {
-          var it = arr[k], wv = textWidth = tw(it.t, it.sz, it.b);
+          var it = arr[k], wv = tw(it.t, it.sz, it.b);
           var tx = cx2 + 4;
           if (c2 === headers.length - 1) tx = cx2 + colW[c2] - 4 - wv;
           else if (c2 === 0) tx = cx2 + (colW[c2] - wv) / 2;
@@ -10612,14 +10681,6 @@ window.addEventListener('storage', (ev) => {
       }
       y += rh;
     }
-
-    if (!rows.length) {
-      rect(mx, y, innerW, 30, [1, 1, 1], [0.80, 0.85, 0.90], 0.6);
-      var msg = "No records found for the selected filter.";
-      ops.push("BT /F2 9 Tf 0.35 0.4 0.48 rg " + (mx + (innerW - tw(msg, 9, true)) / 2).toFixed(2) + " " + (pageH - (y + 19)).toFixed(2) + " Td (" + escPdf(msg) + ") Tj ET");
-      y += 32;
-    }
-
     if (totalLine) {
       if (y + 36 > pageH - myBot) { drawFooter(pageNo); pages.push(ops.join("\n") + "\n"); pageNo += 1; ops = []; y = myTop; }
       rect(mx, y + 8, innerW, 28, [0.92, 0.99, 0.96], [0.06, 0.55, 0.38], 0.9);
@@ -10627,15 +10688,13 @@ window.addEventListener('storage', (ev) => {
     }
     drawFooter(pageNo);
     pages.push(ops.join("\n") + "\n");
-
     var objs = [], addObj = function (b) { objs.push(b); return objs.length; };
     var catId = addObj(""), pagesId = addObj("");
     var f1Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
     var f2Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
     var pageIds = [];
     for (var p = 0; p < pages.length; p++) {
-      var st = pages[p];
-      var cId = addObj("<< /Length " + st.length + " >>\nstream\n" + st + "endstream");
+      var st = pages[p], cId = addObj("<< /Length " + st.length + " >>\nstream\n" + st + "endstream");
       pageIds.push(addObj("<< /Type /Page /Parent " + pagesId + " 0 R /MediaBox [0 0 " + pageW + " " + pageH + "] /Resources << /Font << /F1 " + f1Id + " 0 R /F2 " + f2Id + " 0 R >> >> /Contents " + cId + " 0 R >>"));
     }
     objs[catId - 1] = "<< /Type /Catalog /Pages " + pagesId + " 0 R >>";
@@ -10652,34 +10711,25 @@ window.addEventListener('storage', (ev) => {
   }
 
   function deliverPdfDirectly(fileName, blob) {
+    var fileObj = (typeof File !== "undefined") ? new File([blob], fileName, { type: "application/pdf" }) : null;
     function browserPdf() {
       var url = URL.createObjectURL(blob);
       try {
         var win = window.open(url, "_blank");
-        if (!win) {
-          var a = document.createElement("a");
-          a.href = url; a.download = fileName; a.style.display = "none";
-          document.body.appendChild(a); a.click(); a.remove();
-        }
-      } catch (e) {
-        var a2 = document.createElement("a");
-        a2.href = url; a2.download = fileName; a2.style.display = "none";
-        document.body.appendChild(a2); a2.click(); a2.remove();
-      }
+        if (!win) { var a = document.createElement("a"); a.href = url; a.download = fileName; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove(); }
+      } catch (e) {}
       setTimeout(function () { URL.revokeObjectURL(url); }, 15000);
       toast("PDF READY: " + fileName);
     }
-
     if (window.cordova && cordova.file && window.resolveLocalFileSystemURL) {
-      var dirs = [
-        cordova.file.externalCacheDirectory,
-        cordova.file.externalDataDirectory,
-        cordova.file.cacheDirectory,
-        cordova.file.dataDirectory
-      ].filter(Boolean);
+      var dirs = [cordova.file.externalCacheDirectory, cordova.file.externalDataDirectory, cordova.file.cacheDirectory, cordova.file.dataDirectory].filter(Boolean);
       var idx = 0;
       function tryDir() {
-        if (idx >= dirs.length) { browserPdf(); return; }
+        if (idx >= dirs.length) {
+          if (fileObj && navigator.share && (!navigator.canShare || navigator.canShare({ files: [fileObj] }))) navigator.share({ files: [fileObj], title: fileName }).catch(browserPdf);
+          else browserPdf();
+          return;
+        }
         window.resolveLocalFileSystemURL(dirs[idx++], function (dirEntry) {
           dirEntry.getFile(fileName, { create: true, exclusive: false }, function (fileEntry) {
             fileEntry.createWriter(function (writer) {
@@ -10687,18 +10737,11 @@ window.addEventListener('storage', (ev) => {
                 var nativeUrl = fileEntry.toURL ? fileEntry.toURL() : (fileEntry.nativeURL || "");
                 toast("PDF READY: " + fileName);
                 var fo = window.cordova && cordova.plugins && cordova.plugins.fileOpener2;
-                if (nativeUrl && fo && typeof fo.showOpenWithDialog === "function") {
-                  fo.showOpenWithDialog(nativeUrl, "application/pdf", {
-                    error: function () {
-                      if (typeof fo.open === "function") fo.open(nativeUrl, "application/pdf", { error: browserPdf });
-                      else browserPdf();
-                    }
-                  });
-                } else if (nativeUrl && fo && typeof fo.open === "function") {
-                  fo.open(nativeUrl, "application/pdf", { error: browserPdf });
-                } else {
-                  browserPdf();
-                }
+                if (nativeUrl && fo && typeof fo.open === "function") {
+                  fo.open(nativeUrl, "application/pdf", { error: function () { if (fileObj && navigator.share) navigator.share({ files: [fileObj], title: fileName }).catch(function () {}); } });
+                } else if (fileObj && navigator.share) {
+                  navigator.share({ files: [fileObj], title: fileName }).catch(browserPdf);
+                } else browserPdf();
               };
               writer.onerror = tryDir;
               writer.write(blob);
@@ -10713,115 +10756,24 @@ window.addEventListener('storage', (ev) => {
   }
 
   window.exportTextBackup = function () {
-    try { sortAllDataDateWise(); } catch (e) {}
+    sortAllDataDateWise();
     var snap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : JSON.parse(JSON.stringify(window.appData || {}));
     snap.settings = { farmName: "MASUFA POULTRY FARM PVT. LTD.", phone: "9123360970/8013011282" };
     var fileName = "MaSuFa_Poultry_Backup_" + todayISO() + ".txt";
     var blob = new Blob([BACKUP_HEADER + JSON.stringify(snap, null, 2)], { type: "text/plain;charset=utf-8" });
     var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url; a.download = fileName; a.style.display = "none";
-    document.body.appendChild(a); a.click(); a.remove();
+    var a = document.createElement("a"); a.href = url; a.download = fileName; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 6000);
     toast("TXT BACKUP READY: " + fileName);
   };
 
-  function resolveBatch(explicitId) {
-    var batches = (window.appData && Array.isArray(appData.batches)) ? appData.batches : [];
-    var id = explicitId || window.selectedBatchIdForDetails;
-    var b = id ? batches.find(function (x) { return x.id === id; }) : null;
-    if (!b && batches.length) b = batches.find(function (x) { return x.status === "ACTIVE"; }) || batches[0];
-    return b || null;
-  }
-
-  window.openBatchFullSummaryA4Pdf = function () {
-    var batch = resolveBatch();
-    if (!batch) { toast("NO BATCH FOUND"); return; }
-    var m = typeof getBatchMetrics === "function" ? getBatchMetrics(batch) : {};
-    var age = typeof getBatchAgeDays === "function" ? getBatchAgeDays(batch) : 1;
-    var rows = [
-      ["Batch Name & Shed", batch.name || "BATCH"],
-      ["Placement Date", fmtDate(batch.date)],
-      ["Bird Age", age + " Days"],
-      ["Placed Chicks", (m.placed || 0) + " Birds (@ Rs." + (batch.chickRate || 0) + ")"],
-      ["Mortality", (m.dead || 0) + " Birds (" + (m.mortalityPct || 0) + "%)"],
-      ["Live Birds", (m.liveBirds || 0) + " Birds (" + (m.livePct || 0) + "%)"],
-      ["Sold Birds", (m.soldBirds || 0) + " Birds (" + (m.soldWeightKg || 0) + " Kg)"],
-      ["Feed Bought", (m.feedSentBags || 0) + " Bags (" + (m.feedSentKg || 0) + " Kg)"],
-      ["Feed Eaten", (m.feedEatenBags || 0) + " Bags (" + (m.feedEatenKg || 0) + " Kg)"],
-      ["Feed Stock Left", (m.shedStockBags || 0) + " Bags (" + (m.shedStockKg || 0) + " Kg)"],
-      ["FCR / CFCR", (m.fcr || "N/A") + " / " + (m.cfcr || "N/A")],
-      ["Sales Revenue", fmtINR(m.revenue || 0)],
-      ["Total Batch Cost", fmtINR(m.totalBatchCost || 0)],
-      ["Net Profit / Loss", fmtINR(m.batchProfit || 0)]
-    ];
-    deliverPdfDirectly((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_Summary.pdf", buildPremiumA4Blob(farmName(), batch.name + " FULL SUMMARY REPORT", ["FIELD", "VALUE"], [42, 58], rows, null, "NET P&L: " + fmtINR(m.batchProfit || 0)));
-  };
-
-  window.printBatchGrowingChargePdf = function (batchId) {
-    var batch = resolveBatch(batchId);
-    if (!batch) { toast("NO BATCH FOUND"); return; }
-    var m = typeof getBatchMetrics === "function" ? getBatchMetrics(batch) : {};
-    var rows = [
-      ["Batch Name", batch.name || "BATCH"],
-      ["Placement Date", fmtDate(batch.date)],
-      ["Closed Date", batch.closedDate ? fmtDate(batch.closedDate) : "-"],
-      ["Placed Chicks", String(m.placed || 0)],
-      ["Total Mortality", (m.dead || 0) + " (" + (m.mortalityPct || 0) + "%)"],
-      ["Sold Birds", String(m.soldBirds || 0)],
-      ["Total Feed Eaten", (m.feedEatenKg || 0) + " Kg"],
-      ["FCR / CFCR", (m.fcr || "N/A") + " / " + (m.cfcr || "N/A")],
-      ["Net Batch P&L", fmtINR(m.batchProfit || 0)]
-    ];
-    deliverPdfDirectly((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_Growing_Charge.pdf", buildPremiumA4Blob(farmName(), batch.name + " GROWING CHARGE REPORT", ["PARTICULAR", "VALUE"], [45, 55], rows, null, "NET P&L: " + fmtINR(m.batchProfit || 0)));
-  };
-
-  window.openBatchHistoryA4Pdf = function () {
-    var batch = resolveBatch();
-    if (!batch) { toast("NO BATCH FOUND"); return; }
-    var m = typeof getBatchMetrics === "function" ? getBatchMetrics(batch) : {};
-    var tab = String(window._batchHistoryCat || "DAILY ENTRY").toUpperCase();
-    var bagKg = window.BAG_WEIGHT_KG || 50;
-    var rows = [], headers = [], weights = [], totalLine = "";
-    if (tab === "FEED") {
-      var raw = sortDesc((appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).slice());
-      rows = raw.map(function (p) { return [fmtDate(p.date) + "\n" + fmtTime(p), (p.type || "MASH") + (p.company ? " - " + p.company : ""), p.supplier || "DIRECT", p.bags + " Bags", fmtINR(Number(p.bags || 0) * Number(p.rate || 0))]; });
-      headers = ["DATE", "MASH & COMPANY", "SUPPLIER", "BAGS", "AMOUNT"]; weights = [19, 29, 22, 13, 17];
-      totalLine = "TOTAL FEED: " + (m.feedSentBags || 0) + " Bags";
-    } else if (tab === "SALES") {
-      var rawS = sortDesc((appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).slice());
-      rows = rawS.map(function (s) { return [fmtDate(s.date) + "\n" + fmtTime(s), s.customer || "CUSTOMER", String(s.birds || 0), (s.weightKg || 0) + " Kg @ Rs." + (s.ratePerKg || 0), fmtINR(s.totalAmount) + " (" + (s.status || "DUE") + ")"]; });
-      headers = ["DATE", "CUSTOMER", "QTY", "WEIGHT & RATE", "AMOUNT"]; weights = [19, 27, 11, 22, 21];
-      totalLine = "TOTAL SALES: " + fmtINR(m.revenue || 0);
-    } else {
-      var placed = Number(batch.initialChicks) || 0;
-      var dMort = {}, dFeed = {}, dSale = {}, dBought = {};
-      (appData.mortalities || []).filter(function (x) { return x.batchId === batch.id; }).forEach(function (x) { dMort[toIsoDate(x.date)] = (dMort[toIsoDate(x.date)] || 0) + (Number(x.count) || 0); });
-      (appData.feedConsumption || []).filter(function (c) { return c.batchId === batch.id; }).forEach(function (c) { var k = toIsoDate(c.date); dFeed[k] = +((dFeed[k] || 0) + (typeof c.kg === "number" ? Number(c.kg) : Number(c.bags || 0) * bagKg)).toFixed(1); });
-      (appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).forEach(function (s) { var k = toIsoDate(s.date); dSale[k] = (dSale[k] || 0) + (Number(s.birds) || 0); });
-      (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).forEach(function (p) { var k = toIsoDate(p.date); dBought[k] = +((dBought[k] || 0) + Number(p.bags || 0) * bagKg).toFixed(1); });
-      var setD = {}; [dMort, dFeed, dSale, dBought].forEach(function (o) { Object.keys(o).forEach(function (k) { setD[k] = 1; }); });
-      var asc = Object.keys(setD).sort(), openB = placed, runM = 0, stockKg = 0, tmp = [];
-      asc.forEach(function (dt) {
-        var dm = dMort[dt] || 0; runM += dm; var ds = dSale[dt] || 0; var closeB = Math.max(0, openB - dm - ds);
-        var eaten = dFeed[dt] || 0; stockKg = Math.max(0, +((stockKg + (dBought[dt] || 0)) - eaten).toFixed(1));
-        var gm = openB > 0 ? Math.round((eaten * 1000) / openB) : 0;
-        tmp.push([fmtDate(dt), String(openB), dm + " (" + runM + ")", String(ds), String(closeB), eaten + " Kg (" + gm + "g/b)", stockKg + " Kg"]);
-        openB = closeB;
-      });
-      rows = tmp.reverse();
-      headers = ["DATE", "OPEN", "MORT", "SALE", "CLOSE", "INTAKE", "BAL FEED"]; weights = [15, 11, 15, 10, 11, 21, 17];
-      totalLine = "LIVE BIRDS: " + (m.liveBirds || 0);
-    }
-    deliverPdfDirectly((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_" + tab.replace(/\s+/g, "_") + ".pdf", buildPremiumA4Blob(farmName(), batch.name + " - " + tab + " REPORT", headers, weights, rows, null, totalLine));
-  };
-
   window.openA4ReportForPage = function (pageKey) {
+    sortAllDataDateWise();
     var data = window.appData || {}, batches = Array.isArray(data.batches) ? data.batches : [], rows = [], tot = 0;
     if (pageKey === "expenses") {
       var sel = document.getElementById("expense-batch-filter");
       var bId = (sel && sel.value) || "ALL";
-      var exList = sortDesc((Array.isArray(data.expenses) ? data.expenses : []).filter(function (ex) { return bId === "ALL" || ex.batchId === bId; }).slice());
+      var exList = sortArrayDateWiseDesc((Array.isArray(data.expenses) ? data.expenses : []).filter(function (ex) { return bId === "ALL" || ex.batchId === bId; }).slice());
       exList.forEach(function (ex) {
         var b = batches.find(function (x) { return x.id === ex.batchId; });
         var amt = Math.round(Number(ex.amount || 0)); tot += amt;
@@ -10830,58 +10782,12 @@ window.addEventListener('storage', (ev) => {
       deliverPdfDirectly("MaSuFa_Farm_Expenses_" + bId + ".pdf", buildPremiumA4Blob(farmName(), "FARM EXPENSES REPORT - " + bId, ["DATE", "BATCH", "CATEGORY", "ITEM / NOTES", "SUPPLIER", "AMOUNT"], [17, 14, 16, 25, 13, 15], rows, [{ label: "FILTER", value: bId }, { label: "ENTRIES", value: String(rows.length) }, { label: "TOTAL", value: fmtINR(tot) }], "GRAND TOTAL: " + fmtINR(tot), { banner: [0.24, 0.14, 0.48], accent: [0.95, 0.65, 0.14], head: [0.93, 0.91, 1] }));
       return;
     }
-    var sList = sortDesc((Array.isArray(data.sales) ? data.sales : []).slice());
+    var sList = sortArrayDateWiseDesc((Array.isArray(data.sales) ? data.sales : []).slice());
     sList.forEach(function (s) {
       var amt = Math.round(Number(s.totalAmount || 0)); tot += amt;
       rows.push([fmtDate(s.date) + "\n" + fmtTime(s), s.customer || "CUSTOMER", String(s.birds || 0), (s.weightKg || 0) + " Kg @ Rs." + (s.ratePerKg || 0), s.status || "DUE", fmtINR(amt)]);
     });
     deliverPdfDirectly("MaSuFa_Sales_Report.pdf", buildPremiumA4Blob(farmName(), "SALES & BILLING STATEMENT", ["DATE", "CUSTOMER", "BIRDS", "WEIGHT & RATE", "STATUS", "AMOUNT"], [17, 27, 10, 20, 11, 15], rows, [{ label: "BILLS", value: String(rows.length) }, { label: "TOTAL", value: fmtINR(tot) }], "GRAND TOTAL: " + fmtINR(tot)));
-  };
-
-  window.openSingleSupplierA4Pdf = function () {
-    var supName = String(window._selectedSupplierDetailName || (document.getElementById("sup-detail-name-title") && document.getElementById("sup-detail-name-title").textContent) || "SUPPLIER").trim().toUpperCase();
-    var rows = [], tot = 0;
-    sortDesc((appData.feedPurchases || []).filter(function (p) { return String(p.supplier || p.company || "").trim().toUpperCase() === supName; }).slice()).forEach(function (p) {
-      var amt = Math.round(Number(p.bags || 0) * Number(p.rate || 0)); tot += amt;
-      rows.push([fmtDate(p.date), p.type || "MASH", p.bags + " Bags", fmtINR(amt)]);
-    });
-    deliverPdfDirectly("MaSuFa_" + supName.replace(/[^a-zA-Z0-9_-]/g, "_") + ".pdf", buildPremiumA4Blob(farmName(), supName + " LEDGER", ["DATE", "TYPE", "BAGS", "AMOUNT"], [25, 30, 20, 25], rows, null, "TOTAL: " + fmtINR(tot)));
-  };
-
-  window.openSupplierSubReportPdf = function () {
-    var days = (typeof getFilteredSupplierDayRows === "function") ? getFilteredSupplierDayRows() : [];
-    var rows = [], tot = 0;
-    days.forEach(function (d) { var amt = Math.round((d.feedAmt || 0) + (d.chicksAmt || 0)); tot += amt; rows.push([fmtDate(d.date), (d.feedBags || 0) + " Bags", (d.chicksCount || 0) + " Birds", fmtINR(amt)]); });
-    deliverPdfDirectly("MaSuFa_Supplier_Report.pdf", buildPremiumA4Blob(farmName(), "SUPPLIER REPORT", ["DATE", "FEED", "CHICKS", "AMOUNT"], [25, 25, 25, 25], rows, null, "TOTAL: " + fmtINR(tot)));
-  };
-
-  window.openSupplierDateRangeA4Pdf = window.openSupplierSubReportPdf;
-
-  window.openSupplierDueFullPagePdf = function () {
-    var rows = [], tot = 0;
-    sortDesc((appData.feedPurchases || []).slice()).forEach(function (p) { var amt = Math.round(Number(p.bags || 0) * Number(p.rate || 0)); tot += amt; rows.push([fmtDate(p.date), p.supplier || "SUPPLIER", p.bags + " Bags", fmtINR(amt)]); });
-    deliverPdfDirectly("MaSuFa_Supplier_Due.pdf", buildPremiumA4Blob(farmName(), "SUPPLIER DUE REPORT", ["DATE", "SUPPLIER", "BAGS", "DUE"], [22, 38, 18, 22], rows, null, "TOTAL DUE: " + fmtINR(tot)));
-  };
-
-  window.openCustomerLedgerDateRangeA4Pdf = function () {
-    var cust = (appData.customers || []).find(function (c) { return c.id === window.selectedCustomerIdForLedger; });
-    if (!cust) { toast("NO CUSTOMER SELECTED"); return; }
-    var cm = typeof getCustomerMetrics === "function" ? getCustomerMetrics(cust) : { totalBilled: 0, totalPaid: 0, balanceDue: 0 };
-    var entries = typeof buildCustomerLedgerEntries === "function" ? buildCustomerLedgerEntries(cust, cm) : [];
-    var rows = entries.map(function (it) { return [it.displayDate || fmtDate(it.date), it.type || "ENTRY", it.desc || "", it.debit ? fmtINR(it.debit) : "-", it.credit ? fmtINR(it.credit) : "-"]; });
-    deliverPdfDirectly("MaSuFa_Customer_Ledger.pdf", buildPremiumA4Blob(farmName(), "CUSTOMER LEDGER - " + cust.name, ["DATE", "TYPE", "DETAILS", "BILLED", "PAID"], [17, 16, 37, 15, 15], rows, null, "DUE: " + fmtINR(cm.balanceDue)));
-  };
-
-  window.openFeedLogPdfPopup = function () {
-    var isBuy = (window.feedLogTab || "eaten") === "bought";
-    var rows = [], tot = 0;
-    if (isBuy) {
-      sortDesc((appData.feedPurchases || []).slice()).forEach(function (p) { var amt = Math.round(Number(p.bags || 0) * Number(p.rate || 0)); tot += amt; rows.push([fmtDate(p.date), p.type || "MASH", p.supplier || "DIRECT", p.bags + "B", fmtINR(amt)]); });
-      deliverPdfDirectly("MaSuFa_Buy_Feed_Logs.pdf", buildPremiumA4Blob(farmName(), "BUY FEED LOGS", ["DATE", "TYPE", "SUPPLIER", "BAGS", "AMOUNT"], [20, 20, 28, 14, 18], rows, null, "TOTAL: " + fmtINR(tot)));
-      return;
-    }
-    sortDesc((appData.feedConsumption || []).slice()).forEach(function (c) { var kg = typeof c.kg === "number" ? c.kg : Math.round(Number(c.bags || 0) * 50); tot += kg; rows.push([fmtDate(c.date), c.notes || "DAILY FEED", kg + " Kg"]); });
-    deliverPdfDirectly("MaSuFa_Feed_Consumption_Logs.pdf", buildPremiumA4Blob(farmName(), "FEED CONSUMPTION LOGS", ["DATE", "NOTES", "CONSUMED"], [25, 50, 25], rows, null, "TOTAL: " + tot + " Kg"));
   };
 
   window.downloadOrShareA4ReportPdf = function () {
