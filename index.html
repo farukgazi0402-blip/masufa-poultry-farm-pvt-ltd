@@ -10411,11 +10411,13 @@ window.addEventListener('storage', (ev) => {
 
 
 
+
+
 <script>
-// ==================== MASUFA PDF VIEWER CHOOSER + A4 VECTOR + DATE-WISE ENGINE V7 ====================
+// ==================== MASUFA TRUE CORDOVA PDF OPEN & SHARE ENGINE V8 ====================
 (function () {
-  if (window.__masufaEngineV7) return;
-  window.__masufaEngineV7 = true;
+  if (window.__masufaEngineV8) return;
+  window.__masufaEngineV8 = true;
 
   var BACKUP_HEADER = "MASUFA_POULTRY_TEXT_BACKUP_V1::";
   var COLLECTIONS = [
@@ -10638,6 +10640,7 @@ window.addEventListener('storage', (ev) => {
     return new Blob([bytes], { type: "application/pdf" });
   }
 
+  // Write real .pdf file to native storage and open/share using Cordova plugins (fixes "unsupported format")
   function showPdfViewerModal(fileName, blob, nativeUrl) {
     var old = document.getElementById("masufa-pdf-chooser-modal");
     if (old) old.remove();
@@ -10669,50 +10672,64 @@ window.addEventListener('storage', (ev) => {
     modal.querySelector("#pdf-chooser-close").onclick = closeModal;
     modal.onclick = function (e) { if (e.target === modal) closeModal(); };
 
-    function tryFileOpener(pkg) {
+    function openWithFileOpener(preferDialog) {
       var fo = window.cordova && cordova.plugins && cordova.plugins.fileOpener2;
       if (nativeUrl && fo) {
-        if (pkg && typeof fo.appIsInstalled === "function") {
-          fo.appIsInstalled(pkg, function (res) {
-            if (res && res.status === 0 && typeof fo.open === "function") {
-              fo.open(nativeUrl, "application/pdf", { error: function () { window.open(url, "_blank"); } });
-            } else if (typeof fo.showOpenWithDialog === "function") {
-              fo.showOpenWithDialog(nativeUrl, "application/pdf", { error: function () { window.open(url, "_blank"); } });
-            } else if (typeof fo.open === "function") {
-              fo.open(nativeUrl, "application/pdf", { error: function () { window.open(url, "_blank"); } });
+        if (preferDialog && typeof fo.showOpenWithDialog === "function") {
+          fo.showOpenWithDialog(nativeUrl, "application/pdf", {
+            error: function () {
+              if (typeof fo.open === "function") fo.open(nativeUrl, "application/pdf", { error: function () { toast("NO PDF VIEWER FOUND"); } });
             }
           });
           return;
         }
-        if (typeof fo.showOpenWithDialog === "function") {
-          fo.showOpenWithDialog(nativeUrl, "application/pdf", { error: function () { window.open(url, "_blank"); } });
-          return;
-        }
         if (typeof fo.open === "function") {
-          fo.open(nativeUrl, "application/pdf", { error: function () { window.open(url, "_blank"); } });
+          fo.open(nativeUrl, "application/pdf", { error: function () { toast("COULD NOT OPEN PDF"); } });
           return;
         }
       }
       window.open(url, "_blank");
     }
 
-    modal.querySelector("#pdf-open-system").onclick = function () { tryFileOpener(null); };
-    modal.querySelector("#pdf-open-drive").onclick = function () { tryFileOpener("com.google.android.apps.docs"); };
+    modal.querySelector("#pdf-open-system").onclick = function () { openWithFileOpener(true); };
+    modal.querySelector("#pdf-open-drive").onclick = function () { openWithFileOpener(true); };
     modal.querySelector("#pdf-open-share").onclick = function () {
-      try {
-        var fObj = new File([blob], fileName, { type: "application/pdf" });
-        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [fObj] }))) {
-          navigator.share({ files: [fObj], title: fileName }).catch(function () {});
-          return;
-        }
-      } catch (e) {}
-      var a = document.createElement("a"); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
+      // Use Cordova SocialSharing with the REAL native file URI (fixes WhatsApp "unsupported format")
+      if (nativeUrl && window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.shareWithOptions === "function") {
+        window.plugins.socialsharing.shareWithOptions(
+          {
+            message: fileName,
+            subject: fileName,
+            files: [nativeUrl]
+          },
+          function () { toast("PDF SHARED"); },
+          function () { toast("SHARE CANCELLED"); }
+        );
+        return;
+      }
+      if (nativeUrl && window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.share === "function") {
+        window.plugins.socialsharing.share(fileName, fileName, nativeUrl, null);
+        return;
+      }
+      // Browser fallback
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast("PDF DOWNLOADED: " + fileName);
     };
   }
 
   function deliverPdfDirectly(fileName, blob) {
     if (window.cordova && cordova.file && window.resolveLocalFileSystemURL) {
-      var dirs = [cordova.file.externalCacheDirectory, cordova.file.externalDataDirectory, cordova.file.cacheDirectory, cordova.file.dataDirectory].filter(Boolean);
+      var dirs = [
+        cordova.file.externalDataDirectory,
+        cordova.file.externalCacheDirectory,
+        cordova.file.dataDirectory,
+        cordova.file.cacheDirectory
+      ].filter(Boolean);
       var idx = 0;
       function tryDir() {
         if (idx >= dirs.length) { showPdfViewerModal(fileName, blob, ""); return; }
