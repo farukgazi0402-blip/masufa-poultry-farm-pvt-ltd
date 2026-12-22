@@ -10409,11 +10409,13 @@ window.addEventListener('storage', (ev) => {
 
 
 
+
+
 <script>
-// ==================== MASUFA STRICT DATE-WISE HISTORY + A4 VECTOR PDF ENGINE V6 ====================
+// ==================== MASUFA PDF VIEWER CHOOSER + A4 VECTOR + DATE-WISE ENGINE V7 ====================
 (function () {
-  if (window.__masufaEngineV6) return;
-  window.__masufaEngineV6 = true;
+  if (window.__masufaEngineV7) return;
+  window.__masufaEngineV7 = true;
 
   var BACKUP_HEADER = "MASUFA_POULTRY_TEXT_BACKUP_V1::";
   var COLLECTIONS = [
@@ -10460,90 +10462,16 @@ window.addEventListener('storage', (ev) => {
     });
   }
 
-  // Ensure every rendered transaction container is also strictly sorted date-wise in DOM
-  function sortRenderedContainersDateWise() {
-    var ids = [
-      "sales-list-container",
-      "expenses-list-container",
-      "feed-logs-list",
-      "ledger-transactions-list",
-      "dashboard-recent-activity",
-      "feed-supplier-purchases-list",
-      "sup-detail-entries-list",
-      "sup-due-page-list",
-      "full-reports-list"
-    ];
-    ids.forEach(function (id) {
-      var box = document.getElementById(id);
-      if (!box || box.children.length < 2) return;
-      var kids = Array.prototype.slice.call(box.children);
-      var dated = kids.map(function (el, idx) {
-        var txt = el.textContent || "";
-        var m = txt.match(/(\d{2})\/(\d{2})\/(\d{4})/);
-        var iso = m ? (m[3] + "-" + m[2] + "-" + m[1]) : "0000-00-00";
-        return { el: el, iso: iso, idx: idx };
-      });
-      var hasAnyDate = dated.some(function (x) { return x.iso !== "0000-00-00"; });
-      if (!hasAnyDate) return;
-      dated.sort(function (a, b) {
-        if (a.iso !== b.iso) return b.iso.localeCompare(a.iso);
-        return a.idx - b.idx;
-      });
-      var changed = dated.some(function (x, i) { return x.el !== kids[i]; });
-      if (changed) {
-        dated.forEach(function (x) { box.appendChild(x.el); });
-      }
-    });
-  }
-
-  window.sortAllDataDateWise = sortAllDataDateWise;
-
-  // Hook loadErpDataSnapshot so Firestore/cloud sync also stays strictly date-wise
-  if (typeof window.loadErpDataSnapshot === "function") {
-    var _origLoadSnap = window.loadErpDataSnapshot;
-    window.loadErpDataSnapshot = function () {
-      var res = _origLoadSnap.apply(this, arguments);
-      try { sortAllDataDateWise(); } catch (e) {}
-      return res;
-    };
-  }
-
-  // Hook saveData so every save persists strictly date-wise
   if (typeof window.saveData === "function") {
     var _origSave = window.saveData;
-    window.saveData = function () {
-      try { sortAllDataDateWise(); } catch (e) {}
-      return _origSave.apply(this, arguments);
-    };
+    window.saveData = function () { try { sortAllDataDateWise(); } catch (e) {} return _origSave.apply(this, arguments); };
   }
-
-  // Hook renderAll so every UI render + DOM transaction list is strictly date-wise
   if (typeof window.renderAll === "function") {
     var _origRender = window.renderAll;
-    window.renderAll = function () {
-      try { sortAllDataDateWise(); } catch (e) {}
-      var out = _origRender.apply(this, arguments);
-      try { sortRenderedContainersDateWise(); } catch (e) {}
-      return out;
-    };
+    window.renderAll = function () { try { sortAllDataDateWise(); } catch (e) {} return _origRender.apply(this, arguments); };
   }
-
-  // Also hook individual page renderers if present
-  ["renderSales", "renderExpenses", "renderFeedHub", "renderCustomerLedgerPage", "renderFeedSuppliersPage", "renderBatchDetailsPage"].forEach(function (fnName) {
-    if (typeof window[fnName] === "function") {
-      var _fn = window[fnName];
-      window[fnName] = function () {
-        try { sortAllDataDateWise(); } catch (e) {}
-        var r = _fn.apply(this, arguments);
-        try { sortRenderedContainersDateWise(); } catch (e) {}
-        return r;
-      };
-    }
-  });
-
   sortAllDataDateWise();
 
-  // Vector A4 PDF (%PDF-1.4, Type1 Helvetica) + direct open/share
   var HELV_W = {
     " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
     "0":556,"1":556,"2":556,"3":556,"4":556,"5":556,"6":556,"7":556,"8":556,"9":556,":":278,";":278,"<":584,"=":584,">":584,"?":556,
@@ -10710,38 +10638,90 @@ window.addEventListener('storage', (ev) => {
     return new Blob([bytes], { type: "application/pdf" });
   }
 
-  function deliverPdfDirectly(fileName, blob) {
-    var fileObj = (typeof File !== "undefined") ? new File([blob], fileName, { type: "application/pdf" }) : null;
-    function browserPdf() {
-      var url = URL.createObjectURL(blob);
-      try {
-        var win = window.open(url, "_blank");
-        if (!win) { var a = document.createElement("a"); a.href = url; a.download = fileName; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove(); }
-      } catch (e) {}
-      setTimeout(function () { URL.revokeObjectURL(url); }, 15000);
-      toast("PDF READY: " + fileName);
+  function showPdfViewerModal(fileName, blob, nativeUrl) {
+    var old = document.getElementById("masufa-pdf-chooser-modal");
+    if (old) old.remove();
+    var url = URL.createObjectURL(blob);
+    var modal = document.createElement("div");
+    modal.id = "masufa-pdf-chooser-modal";
+    modal.className = "fixed inset-0 z-[90] bg-slate-950/60 backdrop-blur-[3px] flex items-end sm:items-center justify-center p-3";
+    modal.innerHTML =
+      '<div class="w-full max-w-md rounded-3xl bg-white p-4 shadow-2xl border border-slate-200 space-y-3">' +
+        '<div class="flex items-center justify-between border-b border-slate-100 pb-2">' +
+          '<div class="min-w-0">' +
+            '<span class="text-[10px] font-extrabold uppercase text-teal-700 block">OPEN PDF WITH</span>' +
+            '<h3 class="font-display font-extrabold text-sm text-slate-900 truncate">' + fileName + '</h3>' +
+          '</div>' +
+          '<button type="button" id="pdf-chooser-close" class="w-8 h-8 rounded-xl bg-slate-100 font-extrabold text-xs">✕</button>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 gap-2 text-xs font-extrabold uppercase">' +
+          '<button type="button" id="pdf-open-system" class="py-3 px-3 rounded-2xl bg-teal-600 text-white text-left">📄 OPEN WITH PDF VIEWER / GOOGLE DRIVE</button>' +
+          '<button type="button" id="pdf-open-drive" class="py-2.5 px-3 rounded-2xl bg-sky-50 text-sky-900 border border-sky-200 text-left">☁️ GOOGLE DRIVE / DOCS VIEWER</button>' +
+          '<button type="button" id="pdf-open-share" class="py-2.5 px-3 rounded-2xl bg-emerald-50 text-emerald-900 border border-emerald-200 text-left">📤 SHARE / SAVE PDF FILE</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(modal);
+
+    function closeModal() {
+      modal.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
     }
+    modal.querySelector("#pdf-chooser-close").onclick = closeModal;
+    modal.onclick = function (e) { if (e.target === modal) closeModal(); };
+
+    function tryFileOpener(pkg) {
+      var fo = window.cordova && cordova.plugins && cordova.plugins.fileOpener2;
+      if (nativeUrl && fo) {
+        if (pkg && typeof fo.appIsInstalled === "function") {
+          fo.appIsInstalled(pkg, function (res) {
+            if (res && res.status === 0 && typeof fo.open === "function") {
+              fo.open(nativeUrl, "application/pdf", { error: function () { window.open(url, "_blank"); } });
+            } else if (typeof fo.showOpenWithDialog === "function") {
+              fo.showOpenWithDialog(nativeUrl, "application/pdf", { error: function () { window.open(url, "_blank"); } });
+            } else if (typeof fo.open === "function") {
+              fo.open(nativeUrl, "application/pdf", { error: function () { window.open(url, "_blank"); } });
+            }
+          });
+          return;
+        }
+        if (typeof fo.showOpenWithDialog === "function") {
+          fo.showOpenWithDialog(nativeUrl, "application/pdf", { error: function () { window.open(url, "_blank"); } });
+          return;
+        }
+        if (typeof fo.open === "function") {
+          fo.open(nativeUrl, "application/pdf", { error: function () { window.open(url, "_blank"); } });
+          return;
+        }
+      }
+      window.open(url, "_blank");
+    }
+
+    modal.querySelector("#pdf-open-system").onclick = function () { tryFileOpener(null); };
+    modal.querySelector("#pdf-open-drive").onclick = function () { tryFileOpener("com.google.android.apps.docs"); };
+    modal.querySelector("#pdf-open-share").onclick = function () {
+      try {
+        var fObj = new File([blob], fileName, { type: "application/pdf" });
+        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [fObj] }))) {
+          navigator.share({ files: [fObj], title: fileName }).catch(function () {});
+          return;
+        }
+      } catch (e) {}
+      var a = document.createElement("a"); a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
+    };
+  }
+
+  function deliverPdfDirectly(fileName, blob) {
     if (window.cordova && cordova.file && window.resolveLocalFileSystemURL) {
       var dirs = [cordova.file.externalCacheDirectory, cordova.file.externalDataDirectory, cordova.file.cacheDirectory, cordova.file.dataDirectory].filter(Boolean);
       var idx = 0;
       function tryDir() {
-        if (idx >= dirs.length) {
-          if (fileObj && navigator.share && (!navigator.canShare || navigator.canShare({ files: [fileObj] }))) navigator.share({ files: [fileObj], title: fileName }).catch(browserPdf);
-          else browserPdf();
-          return;
-        }
+        if (idx >= dirs.length) { showPdfViewerModal(fileName, blob, ""); return; }
         window.resolveLocalFileSystemURL(dirs[idx++], function (dirEntry) {
           dirEntry.getFile(fileName, { create: true, exclusive: false }, function (fileEntry) {
             fileEntry.createWriter(function (writer) {
               writer.onwriteend = function () {
                 var nativeUrl = fileEntry.toURL ? fileEntry.toURL() : (fileEntry.nativeURL || "");
-                toast("PDF READY: " + fileName);
-                var fo = window.cordova && cordova.plugins && cordova.plugins.fileOpener2;
-                if (nativeUrl && fo && typeof fo.open === "function") {
-                  fo.open(nativeUrl, "application/pdf", { error: function () { if (fileObj && navigator.share) navigator.share({ files: [fileObj], title: fileName }).catch(function () {}); } });
-                } else if (fileObj && navigator.share) {
-                  navigator.share({ files: [fileObj], title: fileName }).catch(browserPdf);
-                } else browserPdf();
+                showPdfViewerModal(fileName, blob, nativeUrl);
               };
               writer.onerror = tryDir;
               writer.write(blob);
@@ -10752,20 +10732,8 @@ window.addEventListener('storage', (ev) => {
       tryDir();
       return;
     }
-    browserPdf();
+    showPdfViewerModal(fileName, blob, "");
   }
-
-  window.exportTextBackup = function () {
-    sortAllDataDateWise();
-    var snap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : JSON.parse(JSON.stringify(window.appData || {}));
-    snap.settings = { farmName: "MASUFA POULTRY FARM PVT. LTD.", phone: "9123360970/8013011282" };
-    var fileName = "MaSuFa_Poultry_Backup_" + todayISO() + ".txt";
-    var blob = new Blob([BACKUP_HEADER + JSON.stringify(snap, null, 2)], { type: "text/plain;charset=utf-8" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a"); a.href = url; a.download = fileName; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 6000);
-    toast("TXT BACKUP READY: " + fileName);
-  };
 
   window.openA4ReportForPage = function (pageKey) {
     sortAllDataDateWise();
@@ -10792,6 +10760,18 @@ window.addEventListener('storage', (ev) => {
 
   window.downloadOrShareA4ReportPdf = function () {
     window.openA4ReportForPage(String(window._activeA4Page || "sales").toLowerCase());
+  };
+
+  window.exportTextBackup = function () {
+    sortAllDataDateWise();
+    var snap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : JSON.parse(JSON.stringify(window.appData || {}));
+    snap.settings = { farmName: "MASUFA POULTRY FARM PVT. LTD.", phone: "9123360970/8013011282" };
+    var fileName = "MaSuFa_Poultry_Backup_" + todayISO() + ".txt";
+    var blob = new Blob([BACKUP_HEADER + JSON.stringify(snap, null, 2)], { type: "text/plain;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a"); a.href = url; a.download = fileName; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 6000);
+    toast("TXT BACKUP READY: " + fileName);
   };
 })();
 </script>
