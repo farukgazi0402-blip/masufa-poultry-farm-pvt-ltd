@@ -10413,12 +10413,18 @@ window.addEventListener('storage', (ev) => {
 
 
 
-<script>
-// ==================== MASUFA TRUE CORDOVA PDF OPEN & SHARE ENGINE V8 ====================
-(function () {
-  if (window.__masufaEngineV8) return;
-  window.__masufaEngineV8 = true;
 
+
+
+
+<script>
+// ==================== MASUFA ALL-PDF-BUTTONS + HEADER + ADDRESS ENGINE V10 ====================
+(function () {
+  if (window.__masufaEngineV10) return;
+  window.__masufaEngineV10 = true;
+
+  var FARM_TITLE = "MASUFA POULTRY FARM PVT. LTD.";
+  var FARM_ADDRESS = "KharddaSinga, Swarupnagar, North 24 Parganas, West Bengal - Ph: 9123360970 / 8013011282";
   var BACKUP_HEADER = "MASUFA_POULTRY_TEXT_BACKUP_V1::";
   var COLLECTIONS = [
     "sales", "customerPayments", "supplierPayments", "batches",
@@ -10450,17 +10456,11 @@ window.addEventListener('storage', (ev) => {
     return String((b && b.id) || "").localeCompare(String((a && a.id) || ""));
   }
 
-  function sortArrayDateWiseDesc(arr) {
-    if (!Array.isArray(arr)) return arr;
-    arr.sort(compareItemsDateWiseDesc);
-    return arr;
-  }
-
   function sortAllDataDateWise() {
     var d = window.appData;
     if (!d || typeof d !== "object") return;
     COLLECTIONS.forEach(function (k) {
-      if (Array.isArray(d[k])) sortArrayDateWiseDesc(d[k]);
+      if (Array.isArray(d[k])) d[k].sort(compareItemsDateWiseDesc);
     });
   }
 
@@ -10474,6 +10474,18 @@ window.addEventListener('storage', (ev) => {
   }
   sortAllDataDateWise();
 
+  function escPdf(rawStr) {
+    return String(rawStr == null ? "" : rawStr)
+      .replace(/₹/g, "Rs. ")
+      .replace(/•/g, " - ")
+      .replace(/→/g, " -> ")
+      .replace(/[–—]/g, "-")
+      .replace(/[^\x20-\x7E]/g, " ")
+      .replace(/\\/g, "\\\\")
+      .replace(/\(/g, "\\(")
+      .replace(/\)/g, "\\)");
+  }
+
   var HELV_W = {
     " ":278,"!":278,'"':355,"#":556,"$":556,"%":889,"&":667,"'":191,"(":333,")":333,"*":389,"+":584,",":278,"-":333,".":278,"/":278,
     "0":556,"1":556,"2":556,"3":556,"4":556,"5":556,"6":556,"7":556,"8":556,"9":556,":":278,";":278,"<":584,"=":584,">":584,"?":556,
@@ -10482,29 +10494,25 @@ window.addEventListener('storage', (ev) => {
     "`":333,"a":556,"b":556,"c":500,"d":556,"e":556,"f":278,"g":556,"h":556,"i":222,"j":222,"k":500,"l":222,"m":833,"n":556,"o":556,
     "p":556,"q":556,"r":333,"s":500,"t":278,"u":556,"v":500,"w":722,"x":500,"y":500,"z":500,"{":334,"|":260,"}":334,"~":584
   };
-  function escPdf(s) {
-    return String(s == null ? "" : s)
-      .replace(/₹/g, "Rs. ").replace(/•/g, " - ").replace(/→/g, " -> ").replace(/[–—]/g, "-")
-      .replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim()
-      .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-  }
-  function tw(s, sz, b) {
-    var t = String(s || "").replace(/[^\x20-\x7E]/g, " "), u = 0;
+  function tw(str, sz, isBold) {
+    var t = String(str == null ? "" : str).replace(/₹/g, "Rs. ").replace(/•/g, " - ").replace(/[^\x20-\x7E]/g, " ");
+    var u = 0;
     for (var i = 0; i < t.length; i++) u += (HELV_W[t[i]] || 560);
-    return (u / 1000) * sz * (b ? 1.07 : 1.01);
+    return (u / 1000) * sz * (isBold ? 1.07 : 1.01);
   }
-  function wrap(txt, sz, mw, b) {
-    var clean = String(txt || "").replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim();
+  function wrapLines(txt, sz, maxW, isBold) {
+    var clean = String(txt == null ? "" : txt).replace(/₹/g, "Rs. ").replace(/•/g, " - ").replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim();
     if (!clean) return [""];
     var words = clean.split(" "), lines = [], cur = "";
     for (var i = 0; i < words.length; i++) {
       var cand = cur ? cur + " " + words[i] : words[i];
-      if (tw(cand, sz, b) <= Math.max(24, mw)) cur = cand;
+      if (tw(cand, sz, isBold) <= Math.max(24, maxW)) cur = cand;
       else { if (cur) lines.push(cur); cur = words[i]; }
     }
     if (cur) lines.push(cur);
     return lines;
   }
+
   function todayISO() {
     if (typeof getTodayISO === "function") return getTodayISO();
     var now = new Date();
@@ -10519,19 +10527,12 @@ window.addEventListener('storage', (ev) => {
   function fmtTime(item) { return (typeof getEntryTime === "function") ? getEntryTime(item) : ""; }
   function fmtINR(v) { return (typeof formatINR === "function") ? formatINR(v) : ("Rs. " + Math.round(Number(v) || 0).toLocaleString("en-IN")); }
   function toast(msg) { if (typeof showToast === "function") showToast(msg); }
-  function farmName() {
-    var d = window.appData;
-    var n = (d && d.settings && d.settings.farmName) || "MaSuFa Poultry Farm Pvt. Ltd.";
-    return /MOBICARE/i.test(n) ? "MaSuFa Poultry Farm Pvt. Ltd." : n;
-  }
 
-  function buildPremiumA4Blob(title, subtitle, headers, colWeights, rows, cards, totalLine, theme) {
-    var pageW = 595.28, pageH = 841.89, mx = 26, myTop = 26, myBot = 42, innerW = pageW - mx * 2;
+  // Always builds A4 Vector PDF with FARM_TITLE on top and FARM_ADDRESS directly below on every page
+  function buildMasufaVectorPdfBlob(reportTitle, headers, colWeights, rows, totalLine) {
+    var pageW = 595.28, pageH = 841.89, mx = 26, myTop = 24, myBot = 40, innerW = pageW - mx * 2;
     var sumW = colWeights.reduce(function (a, b) { return a + b; }, 0);
     var colW = colWeights.map(function (w) { return (w / sumW) * innerW; });
-    var bannerRgb = (theme && theme.banner) || [0.06, 0.34, 0.36];
-    var accentRgb = (theme && theme.accent) || [0.95, 0.65, 0.14];
-    var headRgb = (theme && theme.head) || [0.90, 0.96, 0.98];
     var pages = [], ops = [], y = myTop, pageNo = 1;
 
     function rect(x, ty, w, h, fill, stroke, sw) {
@@ -10544,54 +10545,46 @@ window.addEventListener('storage', (ev) => {
     }
     function drawFooter(pNum) {
       var fy = pageH - 24;
-      ops.push("BT /F1 7.5 Tf 0.42 0.47 0.54 rg " + mx + " " + (pageH - fy) + " Td (" + escPdf("Generated by MaSuFa Poultry ERP (Vector A4 PDF)") + ") Tj ET");
+      ops.push("BT /F1 7.5 Tf 0.42 0.47 0.54 rg " + mx + " " + (pageH - fy) + " Td (" + escPdf(FARM_TITLE + " - " + reportTitle) + ") Tj ET");
       var rt = "Page " + pNum;
       ops.push("BT /F2 7.5 Tf 0.42 0.47 0.54 rg " + (pageW - mx - tw(rt, 7.5, true)).toFixed(2) + " " + (pageH - fy) + " Td (" + escPdf(rt) + ") Tj ET");
     }
-    function drawHeader(includeCards) {
-      rect(mx, y, innerW, 56, bannerRgb, bannerRgb, 1);
-      rect(mx, y + 52, innerW, 4, accentRgb, null, 0);
-      ops.push("BT /F2 13.5 Tf 1 1 1 rg " + (mx + 12) + " " + (pageH - (y + 23)) + " Td (" + escPdf(title) + ") Tj ET");
-      ops.push("BT /F1 8.5 Tf 0.95 0.98 1 rg " + (mx + 12) + " " + (pageH - (y + 41)) + " Td (" + escPdf(subtitle) + ") Tj ET");
-      y += 66;
-      if (includeCards && cards && cards.length) {
-        var n = cards.length, gap = 6, kw = (innerW - gap * (n - 1)) / n;
-        for (var i = 0; i < n; i++) {
-          var card = cards[i], kx = mx + i * (kw + gap);
-          rect(kx, y, kw, 40, card.bg || [0.96, 0.98, 1], [0.76, 0.82, 0.89], 0.7);
-          var lbl = String(card.label || ""), val = String(card.value || "");
-          ops.push("BT /F2 7 Tf 0.32 0.38 0.46 rg " + (kx + (kw - tw(lbl, 7, true)) / 2).toFixed(2) + " " + (pageH - (y + 14)).toFixed(2) + " Td (" + escPdf(lbl) + ") Tj ET");
-          var vc = card.rgb || [0.08, 0.12, 0.2];
-          ops.push("BT /F2 10.5 Tf " + vc[0] + " " + vc[1] + " " + vc[2] + " rg " + (kx + (kw - tw(val, 10.5, true)) / 2).toFixed(2) + " " + (pageH - (y + 31)).toFixed(2) + " Td (" + escPdf(val) + ") Tj ET");
-        }
-        y += 48;
-      }
-      rect(mx, y, innerW, 25, headRgb, [0.58, 0.66, 0.75], 0.8);
+    function drawPageHeader() {
+      // Banner with Title on top, Address directly below, and Report sub-label
+      rect(mx, y, innerW, 68, [0.06, 0.34, 0.36], [0.06, 0.34, 0.36], 1);
+      rect(mx, y + 64, innerW, 4, [0.95, 0.65, 0.14], null, 0);
+      ops.push("BT /F2 14 Tf 1 1 1 rg " + (mx + 12) + " " + (pageH - (y + 21)) + " Td (" + escPdf(FARM_TITLE) + ") Tj ET");
+      ops.push("BT /F1 8.4 Tf 0.94 0.99 0.97 rg " + (mx + 12) + " " + (pageH - (y + 37)) + " Td (" + escPdf(FARM_ADDRESS) + ") Tj ET");
+      ops.push("BT /F2 8.8 Tf 1 0.90 0.58 rg " + (mx + 12) + " " + (pageH - (y + 54)) + " Td (" + escPdf(reportTitle + "  |  Date: " + fmtDate(todayISO())) + ") Tj ET");
+      y += 76;
+
+      rect(mx, y, innerW, 24, [0.90, 0.96, 0.98], [0.58, 0.66, 0.75], 0.8);
       var cx = mx;
       for (var hIdx = 0; hIdx < headers.length; hIdx++) {
-        if (hIdx > 0) rect(cx, y, 0.6, 25, [0.58, 0.66, 0.75], null, 0);
+        if (hIdx > 0) rect(cx, y, 0.6, 24, [0.58, 0.66, 0.75], null, 0);
         var htw = tw(headers[hIdx], 7.8, true);
-        ops.push("BT /F2 7.8 Tf 0.08 0.12 0.2 rg " + (cx + (colW[hIdx] - htw) / 2).toFixed(2) + " " + (pageH - (y + 16)).toFixed(2) + " Td (" + escPdf(headers[hIdx]) + ") Tj ET");
+        ops.push("BT /F2 7.8 Tf 0.08 0.12 0.2 rg " + (cx + (colW[hIdx] - htw) / 2).toFixed(2) + " " + (pageH - (y + 15.5)) + " Td (" + escPdf(headers[hIdx]) + ") Tj ET");
         cx += colW[hIdx];
       }
-      y += 25;
+      y += 24;
     }
-    drawHeader(true);
+
+    drawPageHeader();
+
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r];
       var cellLines = row.map(function (cell, idx) {
         var parts = String(cell || "").split("\n"), out = [];
         for (var p = 0; p < parts.length; p++) {
-          var sz = (idx === 0 && p === 1) ? 6.6 : 7.8;
           var isBold = (idx === row.length - 1) || (idx === 0 && p === 0);
-          var wr = wrap(parts[p], sz, colW[idx] - 8, isBold);
-          for (var w = 0; w < wr.length; w++) out.push({ t: wr[w], sz: sz, b: isBold });
+          var wr = wrapLines(parts[p], 7.8, colW[idx] - 8, isBold);
+          for (var w = 0; w < wr.length; w++) out.push({ t: wr[w], sz: 7.8, b: isBold });
         }
         return out;
       });
       var maxL = cellLines.reduce(function (m, a) { return Math.max(m, a.length); }, 1);
-      var rh = Math.max(25, maxL * 10.6 + 7);
-      if (y + rh > pageH - myBot) { drawFooter(pageNo); pages.push(ops.join("\n") + "\n"); pageNo += 1; ops = []; y = myTop; drawHeader(false); }
+      var rh = Math.max(24, maxL * 10.6 + 7);
+      if (y + rh > pageH - myBot) { drawFooter(pageNo); pages.push(ops.join("\n") + "\n"); pageNo += 1; ops = []; y = myTop; drawPageHeader(); }
       if (r % 2 === 1) rect(mx, y, innerW, rh, [0.97, 0.98, 0.99], null, 0);
       rect(mx, y, innerW, rh, null, [0.80, 0.85, 0.90], 0.6);
       var cx2 = mx;
@@ -10603,14 +10596,20 @@ window.addEventListener('storage', (ev) => {
           var tx = cx2 + 4;
           if (c2 === headers.length - 1) tx = cx2 + colW[c2] - 4 - wv;
           else if (c2 === 0) tx = cx2 + (colW[c2] - wv) / 2;
-          var rgb = (c2 === 0 && k > 0) ? [0.42, 0.48, 0.56] : [0.08, 0.12, 0.2];
-          ops.push("q " + cx2.toFixed(2) + " " + (pageH - (y + rh)).toFixed(2) + " " + colW[c2].toFixed(2) + " " + rh.toFixed(2) + " re W n BT " + (it.b ? "/F2" : "/F1") + " " + it.sz + " Tf " + rgb[0] + " " + rgb[1] + " " + rgb[2] + " rg " + tx.toFixed(2) + " " + (pageH - (cy + it.sz)).toFixed(2) + " Td (" + escPdf(it.t) + ") Tj ET Q");
+          ops.push("q " + cx2.toFixed(2) + " " + (pageH - (y + rh)).toFixed(2) + " " + colW[c2].toFixed(2) + " " + rh.toFixed(2) + " re W n BT " + (it.b ? "/F2" : "/F1") + " " + it.sz + " Tf 0.08 0.12 0.2 rg " + tx.toFixed(2) + " " + (pageH - (cy + it.sz)).toFixed(2) + " Td (" + escPdf(it.t) + ") Tj ET Q");
           cy += it.sz + 2.6;
         }
         cx2 += colW[c2];
       }
       y += rh;
     }
+
+    if (!rows.length) {
+      rect(mx, y, innerW, 30, [1, 1, 1], [0.80, 0.85, 0.90], 0.6);
+      var emptyMsg = "No records available for this report.";
+      ops.push("BT /F2 9 Tf 0.35 0.4 0.48 rg " + (mx + (innerW - tw(emptyMsg, 9, true)) / 2).toFixed(2) + " " + (pageH - (y + 19)).toFixed(2) + " Td (" + escPdf(emptyMsg) + ") Tj ET");
+    }
+
     if (totalLine) {
       if (y + 36 > pageH - myBot) { drawFooter(pageNo); pages.push(ops.join("\n") + "\n"); pageNo += 1; ops = []; y = myTop; }
       rect(mx, y + 8, innerW, 28, [0.92, 0.99, 0.96], [0.06, 0.55, 0.38], 0.9);
@@ -10618,6 +10617,7 @@ window.addEventListener('storage', (ev) => {
     }
     drawFooter(pageNo);
     pages.push(ops.join("\n") + "\n");
+
     var objs = [], addObj = function (b) { objs.push(b); return objs.length; };
     var catId = addObj(""), pagesId = addObj("");
     var f1Id = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
@@ -10640,139 +10640,221 @@ window.addEventListener('storage', (ev) => {
     return new Blob([bytes], { type: "application/pdf" });
   }
 
-  // Write real .pdf file to native storage and open/share using Cordova plugins (fixes "unsupported format")
-  function showPdfViewerModal(fileName, blob, nativeUrl) {
-    var old = document.getElementById("masufa-pdf-chooser-modal");
-    if (old) old.remove();
-    var url = URL.createObjectURL(blob);
-    var modal = document.createElement("div");
-    modal.id = "masufa-pdf-chooser-modal";
-    modal.className = "fixed inset-0 z-[90] bg-slate-950/60 backdrop-blur-[3px] flex items-end sm:items-center justify-center p-3";
-    modal.innerHTML =
-      '<div class="w-full max-w-md rounded-3xl bg-white p-4 shadow-2xl border border-slate-200 space-y-3">' +
-        '<div class="flex items-center justify-between border-b border-slate-100 pb-2">' +
-          '<div class="min-w-0">' +
-            '<span class="text-[10px] font-extrabold uppercase text-teal-700 block">OPEN PDF WITH</span>' +
-            '<h3 class="font-display font-extrabold text-sm text-slate-900 truncate">' + fileName + '</h3>' +
-          '</div>' +
-          '<button type="button" id="pdf-chooser-close" class="w-8 h-8 rounded-xl bg-slate-100 font-extrabold text-xs">✕</button>' +
-        '</div>' +
-        '<div class="grid grid-cols-1 gap-2 text-xs font-extrabold uppercase">' +
-          '<button type="button" id="pdf-open-system" class="py-3 px-3 rounded-2xl bg-teal-600 text-white text-left">📄 OPEN WITH PDF VIEWER / GOOGLE DRIVE</button>' +
-          '<button type="button" id="pdf-open-drive" class="py-2.5 px-3 rounded-2xl bg-sky-50 text-sky-900 border border-sky-200 text-left">☁️ GOOGLE DRIVE / DOCS VIEWER</button>' +
-          '<button type="button" id="pdf-open-share" class="py-2.5 px-3 rounded-2xl bg-emerald-50 text-emerald-900 border border-emerald-200 text-left">📤 SHARE / SAVE PDF FILE</button>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(modal);
-
-    function closeModal() {
-      modal.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-    }
-    modal.querySelector("#pdf-chooser-close").onclick = closeModal;
-    modal.onclick = function (e) { if (e.target === modal) closeModal(); };
-
-    function openWithFileOpener(preferDialog) {
-      var fo = window.cordova && cordova.plugins && cordova.plugins.fileOpener2;
-      if (nativeUrl && fo) {
-        if (preferDialog && typeof fo.showOpenWithDialog === "function") {
-          fo.showOpenWithDialog(nativeUrl, "application/pdf", {
-            error: function () {
-              if (typeof fo.open === "function") fo.open(nativeUrl, "application/pdf", { error: function () { toast("NO PDF VIEWER FOUND"); } });
-            }
-          });
-          return;
-        }
-        if (typeof fo.open === "function") {
-          fo.open(nativeUrl, "application/pdf", { error: function () { toast("COULD NOT OPEN PDF"); } });
-          return;
-        }
-      }
-      window.open(url, "_blank");
-    }
-
-    modal.querySelector("#pdf-open-system").onclick = function () { openWithFileOpener(true); };
-    modal.querySelector("#pdf-open-drive").onclick = function () { openWithFileOpener(true); };
-    modal.querySelector("#pdf-open-share").onclick = function () {
-      // Use Cordova SocialSharing with the REAL native file URI (fixes WhatsApp "unsupported format")
-      if (nativeUrl && window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.shareWithOptions === "function") {
-        window.plugins.socialsharing.shareWithOptions(
-          {
-            message: fileName,
-            subject: fileName,
-            files: [nativeUrl]
-          },
-          function () { toast("PDF SHARED"); },
-          function () { toast("SHARE CANCELLED"); }
-        );
-        return;
-      }
-      if (nativeUrl && window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.share === "function") {
-        window.plugins.socialsharing.share(fileName, fileName, nativeUrl, null);
-        return;
-      }
-      // Browser fallback
-      var a = document.createElement("a");
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      toast("PDF DOWNLOADED: " + fileName);
-    };
+  function saveBlobToCordovaDir(dirEntry, fileName, pdfBlob) {
+    return new Promise(function (resolve, reject) {
+      if (!dirEntry || typeof dirEntry.getFile !== "function") { reject(new Error("Invalid dir")); return; }
+      dirEntry.getFile(fileName, { create: true, exclusive: false }, function (fileEntry) {
+        fileEntry.createWriter(function (fileWriter) {
+          fileWriter.onwriteend = function () { resolve(fileEntry); };
+          fileWriter.onerror = function (err) { reject(err || new Error("Write failed")); };
+          fileWriter.write(pdfBlob);
+        }, reject);
+      }, reject);
+    });
   }
 
-  function deliverPdfDirectly(fileName, blob) {
-    if (window.cordova && cordova.file && window.resolveLocalFileSystemURL) {
+  window.MSAppNativeBridge = window.MSAppNativeBridge || {};
+  window.MSAppNativeBridge.saveAndOpenPdfFile = async function (fileName, pdfBlob) {
+    var safeName = String(fileName || "report.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
+    if (!safeName.toLowerCase().endsWith(".pdf")) safeName += ".pdf";
+
+    if (window.cordova && window.cordova.file && window.resolveLocalFileSystemURL) {
       var dirs = [
-        cordova.file.externalDataDirectory,
-        cordova.file.externalCacheDirectory,
-        cordova.file.dataDirectory,
-        cordova.file.cacheDirectory
+        window.cordova.file.externalCacheDirectory,
+        window.cordova.file.externalDataDirectory,
+        window.cordova.file.cacheDirectory,
+        window.cordova.file.dataDirectory
       ].filter(Boolean);
-      var idx = 0;
-      function tryDir() {
-        if (idx >= dirs.length) { showPdfViewerModal(fileName, blob, ""); return; }
-        window.resolveLocalFileSystemURL(dirs[idx++], function (dirEntry) {
-          dirEntry.getFile(fileName, { create: true, exclusive: false }, function (fileEntry) {
-            fileEntry.createWriter(function (writer) {
-              writer.onwriteend = function () {
-                var nativeUrl = fileEntry.toURL ? fileEntry.toURL() : (fileEntry.nativeURL || "");
-                showPdfViewerModal(fileName, blob, nativeUrl);
-              };
-              writer.onerror = tryDir;
-              writer.write(blob);
-            }, tryDir);
-          }, tryDir);
-        }, tryDir);
+
+      for (var i = 0; i < dirs.length; i++) {
+        try {
+          var dirEntry = await new Promise(function (res, rej) { window.resolveLocalFileSystemURL(dirs[i], res, rej); });
+          var savedEntry = await saveBlobToCordovaDir(dirEntry, safeName, pdfBlob);
+          var nativeUrl = savedEntry && (typeof savedEntry.toNativeURL === "function" ? savedEntry.toNativeURL() : (savedEntry.toURL ? savedEntry.toURL() : savedEntry.nativeURL));
+          if (nativeUrl && window.cordova.plugins && window.cordova.plugins.fileOpener2) {
+            var fo = window.cordova.plugins.fileOpener2;
+            var opened = await new Promise(function (resolveOpen) {
+              var onErr = function () { resolveOpen(false); };
+              var onOk = function () { resolveOpen(true); };
+              if (typeof fo.showOpenWithDialog === "function") fo.showOpenWithDialog(nativeUrl, "application/pdf", { success: onOk, error: onErr });
+              else if (typeof fo.open === "function") fo.open(nativeUrl, "application/pdf", { success: onOk, error: onErr });
+              else resolveOpen(false);
+            });
+            if (opened) return true;
+            if (window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.shareWithOptions === "function") {
+              window.plugins.socialsharing.shareWithOptions({ message: safeName, subject: safeName, files: [nativeUrl] }, function () {}, function () {});
+              return true;
+            }
+          }
+        } catch (err) {}
       }
-      tryDir();
-      return;
     }
-    showPdfViewerModal(fileName, blob, "");
+
+    var url = URL.createObjectURL(pdfBlob);
+    var win = window.open(url, "_blank");
+    if (!win) {
+      var a = document.createElement("a");
+      a.href = url; a.download = safeName; document.body.appendChild(a); a.click(); a.remove();
+    }
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    toast("PDF READY: " + safeName);
+    return true;
+  };
+
+  function resolveBatch(explicitId) {
+    var batches = (window.appData && Array.isArray(appData.batches)) ? appData.batches : [];
+    var id = explicitId || window.selectedBatchIdForDetails;
+    var b = id ? batches.find(function (x) { return x.id === id; }) : null;
+    if (!b && batches.length) b = batches.find(function (x) { return x.status === "ACTIVE"; }) || batches[0];
+    return b || null;
   }
 
-  window.openA4ReportForPage = function (pageKey) {
+  // Override ALL PDF functions so every PDF button across the entire app generates a real PDF with Title + Address
+  window.openA4ReportForPage = async function (pageKey) {
     sortAllDataDateWise();
     var data = window.appData || {}, batches = Array.isArray(data.batches) ? data.batches : [], rows = [], tot = 0;
     if (pageKey === "expenses") {
       var sel = document.getElementById("expense-batch-filter");
       var bId = (sel && sel.value) || "ALL";
-      var exList = sortArrayDateWiseDesc((Array.isArray(data.expenses) ? data.expenses : []).filter(function (ex) { return bId === "ALL" || ex.batchId === bId; }).slice());
+      var exList = (Array.isArray(data.expenses) ? data.expenses : []).filter(function (ex) { return bId === "ALL" || ex.batchId === bId; });
       exList.forEach(function (ex) {
         var b = batches.find(function (x) { return x.id === ex.batchId; });
         var amt = Math.round(Number(ex.amount || 0)); tot += amt;
-        rows.push([fmtDate(ex.date) + "\n" + fmtTime(ex), b ? b.name : "GENERAL", ex.category || "EXPENSE", (ex.notes || "-") + (ex.quantity ? " (" + ex.quantity + ")" : ""), ex.supplier || "CASH", fmtINR(amt)]);
+        rows.push([fmtDate(ex.date) + "\n" + fmtTime(ex), b ? b.name : "GENERAL", ex.category || "EXPENSE", ex.notes || "-", ex.supplier || "CASH", fmtINR(amt)]);
       });
-      deliverPdfDirectly("MaSuFa_Farm_Expenses_" + bId + ".pdf", buildPremiumA4Blob(farmName(), "FARM EXPENSES REPORT - " + bId, ["DATE", "BATCH", "CATEGORY", "ITEM / NOTES", "SUPPLIER", "AMOUNT"], [17, 14, 16, 25, 13, 15], rows, [{ label: "FILTER", value: bId }, { label: "ENTRIES", value: String(rows.length) }, { label: "TOTAL", value: fmtINR(tot) }], "GRAND TOTAL: " + fmtINR(tot), { banner: [0.24, 0.14, 0.48], accent: [0.95, 0.65, 0.14], head: [0.93, 0.91, 1] }));
+      await window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_Farm_Expenses_" + bId + ".pdf", buildMasufaVectorPdfBlob("FARM EXPENSES REPORT (" + bId + ")", ["DATE", "BATCH", "CATEGORY", "NOTES", "SUPPLIER", "AMOUNT"], [17, 14, 16, 25, 13, 15], rows, "GRAND TOTAL: " + fmtINR(tot)));
       return;
     }
-    var sList = sortArrayDateWiseDesc((Array.isArray(data.sales) ? data.sales : []).slice());
+    var sList = Array.isArray(data.sales) ? data.sales : [];
     sList.forEach(function (s) {
       var amt = Math.round(Number(s.totalAmount || 0)); tot += amt;
       rows.push([fmtDate(s.date) + "\n" + fmtTime(s), s.customer || "CUSTOMER", String(s.birds || 0), (s.weightKg || 0) + " Kg @ Rs." + (s.ratePerKg || 0), s.status || "DUE", fmtINR(amt)]);
     });
-    deliverPdfDirectly("MaSuFa_Sales_Report.pdf", buildPremiumA4Blob(farmName(), "SALES & BILLING STATEMENT", ["DATE", "CUSTOMER", "BIRDS", "WEIGHT & RATE", "STATUS", "AMOUNT"], [17, 27, 10, 20, 11, 15], rows, [{ label: "BILLS", value: String(rows.length) }, { label: "TOTAL", value: fmtINR(tot) }], "GRAND TOTAL: " + fmtINR(tot)));
+    await window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_Sales_Report.pdf", buildMasufaVectorPdfBlob("SALES & BILLING STATEMENT", ["DATE", "CUSTOMER", "BIRDS", "WEIGHT & RATE", "STATUS", "AMOUNT"], [17, 27, 10, 21, 11, 15], rows, "GRAND TOTAL: " + fmtINR(tot)));
+  };
+
+  window.openBatchFullSummaryA4Pdf = async function () {
+    var batch = resolveBatch();
+    if (!batch) { toast("NO BATCH FOUND"); return; }
+    var m = typeof getBatchMetrics === "function" ? getBatchMetrics(batch) : {};
+    var rows = [
+      ["Batch Name", batch.name || "BATCH"],
+      ["Placement Date", fmtDate(batch.date)],
+      ["Placed Chicks", String(m.placed || 0)],
+      ["Mortality", (m.dead || 0) + " (" + (m.mortalityPct || 0) + "%)"],
+      ["Live Birds", String(m.liveBirds || 0)],
+      ["Sold Birds", (m.soldBirds || 0) + " (" + (m.soldWeightKg || 0) + " Kg)"],
+      ["Feed Eaten", (m.feedEatenBags || 0) + " Bags (" + (m.feedEatenKg || 0) + " Kg)"],
+      ["FCR / CFCR", (m.fcr || "N/A") + " / " + (m.cfcr || "N/A")],
+      ["Sales Revenue", fmtINR(m.revenue || 0)],
+      ["Total Cost", fmtINR(m.totalBatchCost || 0)],
+      ["Net Profit / Loss", fmtINR(m.batchProfit || 0)]
+    ];
+    await window.MSAppNativeBridge.saveAndOpenPdfFile((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_Summary.pdf", buildMasufaVectorPdfBlob(batch.name + " FULL SUMMARY REPORT", ["FIELD", "VALUE"], [40, 60], rows, "NET P&L: " + fmtINR(m.batchProfit || 0)));
+  };
+
+  window.printBatchGrowingChargePdf = async function (batchId) {
+    var batch = resolveBatch(batchId);
+    if (!batch) { toast("NO BATCH FOUND"); return; }
+    var m = typeof getBatchMetrics === "function" ? getBatchMetrics(batch) : {};
+    var rows = [
+      ["Batch Name", batch.name || "BATCH"],
+      ["Placement Date", fmtDate(batch.date)],
+      ["Closed Date", batch.closedDate ? fmtDate(batch.closedDate) : "-"],
+      ["Placed Chicks", String(m.placed || 0)],
+      ["Mortality", (m.dead || 0) + " (" + (m.mortalityPct || 0) + "%)"],
+      ["Sold Birds", String(m.soldBirds || 0)],
+      ["Feed Eaten", (m.feedEatenKg || 0) + " Kg"],
+      ["FCR / CFCR", (m.fcr || "N/A") + " / " + (m.cfcr || "N/A")],
+      ["Net P&L", fmtINR(m.batchProfit || 0)]
+    ];
+    await window.MSAppNativeBridge.saveAndOpenPdfFile((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_Growing_Charge.pdf", buildMasufaVectorPdfBlob(batch.name + " GROWING CHARGE REPORT", ["PARTICULAR", "VALUE"], [42, 58], rows, "NET P&L: " + fmtINR(m.batchProfit || 0)));
+  };
+
+  window.openBatchHistoryA4Pdf = async function () {
+    var batch = resolveBatch();
+    if (!batch) { toast("NO BATCH FOUND"); return; }
+    var m = typeof getBatchMetrics === "function" ? getBatchMetrics(batch) : {};
+    var tab = String(window._batchHistoryCat || "DAILY ENTRY").toUpperCase();
+    var bagKg = window.BAG_WEIGHT_KG || 50;
+    var rows = [], headers = [], weights = [], totalLine = "";
+    if (tab === "FEED") {
+      var raw = (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).slice().sort(compareItemsDateWiseDesc);
+      rows = raw.map(function (p) { return [fmtDate(p.date), (p.type || "MASH") + (p.company ? " - " + p.company : ""), p.supplier || "DIRECT", p.bags + " Bags", fmtINR(Number(p.bags || 0) * Number(p.rate || 0))]; });
+      headers = ["DATE", "MASH & COMPANY", "SUPPLIER", "BAGS", "AMOUNT"]; weights = [19, 29, 22, 13, 17];
+      totalLine = "TOTAL FEED: " + (m.feedSentBags || 0) + " Bags";
+    } else if (tab === "SALES") {
+      var rawS = (appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).slice().sort(compareItemsDateWiseDesc);
+      rows = rawS.map(function (s) { return [fmtDate(s.date), s.customer || "CUSTOMER", String(s.birds || 0), (s.weightKg || 0) + " Kg @ Rs." + (s.ratePerKg || 0), fmtINR(s.totalAmount) + " (" + (s.status || "DUE") + ")"]; });
+      headers = ["DATE", "CUSTOMER", "QTY", "WEIGHT & RATE", "AMOUNT"]; weights = [19, 27, 11, 22, 21];
+      totalLine = "TOTAL SALES: " + fmtINR(m.revenue || 0);
+    } else {
+      var placed = Number(batch.initialChicks) || 0;
+      var dMort = {}, dFeed = {}, dSale = {}, dBought = {};
+      (appData.mortalities || []).filter(function (x) { return x.batchId === batch.id; }).forEach(function (x) { dMort[toIsoDate(x.date)] = (dMort[toIsoDate(x.date)] || 0) + (Number(x.count) || 0); });
+      (appData.feedConsumption || []).filter(function (c) { return c.batchId === batch.id; }).forEach(function (c) { var k = toIsoDate(c.date); dFeed[k] = +((dFeed[k] || 0) + (typeof c.kg === "number" ? Number(c.kg) : Number(c.bags || 0) * bagKg)).toFixed(1); });
+      (appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).forEach(function (s) { var k = toIsoDate(s.date); dSale[k] = (dSale[k] || 0) + (Number(s.birds) || 0); });
+      (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).forEach(function (p) { var k = toIsoDate(p.date); dBought[k] = +((dBought[k] || 0) + Number(p.bags || 0) * bagKg).toFixed(1); });
+      var setD = {}; [dMort, dFeed, dSale, dBought].forEach(function (o) { Object.keys(o).forEach(function (k) { setD[k] = 1; }); });
+      var asc = Object.keys(setD).sort(), openB = placed, runM = 0, stockKg = 0, tmp = [];
+      asc.forEach(function (dt) {
+        var dm = dMort[dt] || 0; runM += dm; var ds = dSale[dt] || 0; var closeB = Math.max(0, openB - dm - ds);
+        var eaten = dFeed[dt] || 0; stockKg = Math.max(0, +((stockKg + (dBought[dt] || 0)) - eaten).toFixed(1));
+        var gm = openB > 0 ? Math.round((eaten * 1000) / openB) : 0;
+        tmp.push([fmtDate(dt), String(openB), dm + " (" + runM + ")", String(ds), String(closeB), eaten + " Kg (" + gm + "g/b)", stockKg + " Kg"]);
+        openB = closeB;
+      });
+      rows = tmp.reverse();
+      headers = ["DATE", "OPEN", "MORT", "SALE", "CLOSE", "INTAKE", "BAL FEED"]; weights = [15, 11, 15, 10, 11, 21, 17];
+      totalLine = "LIVE BIRDS: " + (m.liveBirds || 0);
+    }
+    await window.MSAppNativeBridge.saveAndOpenPdfFile((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_" + tab.replace(/\s+/g, "_") + ".pdf", buildMasufaVectorPdfBlob(batch.name + " - " + tab + " REPORT", headers, weights, rows, totalLine));
+  };
+
+  window.openSingleSupplierA4Pdf = async function () {
+    var supName = String(window._selectedSupplierDetailName || (document.getElementById("sup-detail-name-title") && document.getElementById("sup-detail-name-title").textContent) || "SUPPLIER").trim().toUpperCase();
+    var rows = [], tot = 0;
+    (appData.feedPurchases || []).filter(function (p) { return String(p.supplier || p.company || "").trim().toUpperCase() === supName; }).slice().sort(compareItemsDateWiseDesc).forEach(function (p) {
+      var amt = Math.round(Number(p.bags || 0) * Number(p.rate || 0)); tot += amt;
+      rows.push([fmtDate(p.date), p.type || "MASH", p.bags + " Bags", fmtINR(amt)]);
+    });
+    await window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_" + supName.replace(/[^a-zA-Z0-9_-]/g, "_") + ".pdf", buildMasufaVectorPdfBlob(supName + " LEDGER", ["DATE", "TYPE", "BAGS", "AMOUNT"], [25, 30, 20, 25], rows, "TOTAL: " + fmtINR(tot)));
+  };
+
+  window.openSupplierSubReportPdf = async function () {
+    var days = (typeof getFilteredSupplierDayRows === "function") ? getFilteredSupplierDayRows() : [];
+    var rows = [], tot = 0;
+    days.forEach(function (d) { var amt = Math.round((d.feedAmt || 0) + (d.chicksAmt || 0)); tot += amt; rows.push([fmtDate(d.date), (d.feedBags || 0) + " Bags", (d.chicksCount || 0) + " Birds", fmtINR(amt)]); });
+    await window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_Supplier_Report.pdf", buildMasufaVectorPdfBlob("SUPPLIER REPORT", ["DATE", "FEED", "CHICKS", "AMOUNT"], [25, 25, 25, 25], rows, "TOTAL: " + fmtINR(tot)));
+  };
+
+  window.openSupplierDateRangeA4Pdf = window.openSupplierSubReportPdf;
+
+  window.openSupplierDueFullPagePdf = async function () {
+    var rows = [], tot = 0;
+    (appData.feedPurchases || []).slice().sort(compareItemsDateWiseDesc).forEach(function (p) { var amt = Math.round(Number(p.bags || 0) * Number(p.rate || 0)); tot += amt; rows.push([fmtDate(p.date), p.supplier || "SUPPLIER", p.bags + " Bags", fmtINR(amt)]); });
+    await window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_Supplier_Due.pdf", buildMasufaVectorPdfBlob("SUPPLIER DUE REPORT", ["DATE", "SUPPLIER", "BAGS", "DUE"], [22, 38, 18, 22], rows, "TOTAL DUE: " + fmtINR(tot)));
+  };
+
+  window.openCustomerLedgerDateRangeA4Pdf = async function () {
+    var cust = (appData.customers || []).find(function (c) { return c.id === window.selectedCustomerIdForLedger; });
+    if (!cust) { toast("NO CUSTOMER SELECTED"); return; }
+    var cm = typeof getCustomerMetrics === "function" ? getCustomerMetrics(cust) : { totalBilled: 0, totalPaid: 0, balanceDue: 0 };
+    var entries = typeof buildCustomerLedgerEntries === "function" ? buildCustomerLedgerEntries(cust, cm) : [];
+    var rows = entries.map(function (it) { return [it.displayDate || fmtDate(it.date), it.type || "ENTRY", it.desc || "", it.debit ? fmtINR(it.debit) : "-", it.credit ? fmtINR(it.credit) : "-"]; });
+    await window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_Customer_Ledger.pdf", buildMasufaVectorPdfBlob("CUSTOMER LEDGER - " + cust.name, ["DATE", "TYPE", "DETAILS", "BILLED", "PAID"], [17, 16, 37, 15, 15], rows, "DUE: " + fmtINR(cm.balanceDue)));
+  };
+
+  window.openFeedLogPdfPopup = async function () {
+    var isBuy = (window.feedLogTab || "eaten") === "bought";
+    var rows = [], tot = 0;
+    if (isBuy) {
+      (appData.feedPurchases || []).slice().sort(compareItemsDateWiseDesc).forEach(function (p) { var amt = Math.round(Number(p.bags || 0) * Number(p.rate || 0)); tot += amt; rows.push([fmtDate(p.date), p.type || "MASH", p.supplier || "DIRECT", p.bags + "B", fmtINR(amt)]); });
+      await window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_Buy_Feed_Logs.pdf", buildMasufaVectorPdfBlob("BUY FEED LOGS", ["DATE", "TYPE", "SUPPLIER", "BAGS", "AMOUNT"], [20, 20, 28, 14, 18], rows, "TOTAL: " + fmtINR(tot)));
+      return;
+    }
+    (appData.feedConsumption || []).slice().sort(compareItemsDateWiseDesc).forEach(function (c) { var kg = typeof c.kg === "number" ? c.kg : Math.round(Number(c.bags || 0) * 50); tot += kg; rows.push([fmtDate(c.date), c.notes || "DAILY FEED", kg + " Kg"]); });
+    await window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_Feed_Consumption_Logs.pdf", buildMasufaVectorPdfBlob("FEED CONSUMPTION LOGS", ["DATE", "NOTES", "CONSUMED"], [25, 50, 25], rows, "TOTAL: " + tot + " Kg"));
   };
 
   window.downloadOrShareA4ReportPdf = function () {
@@ -10782,7 +10864,7 @@ window.addEventListener('storage', (ev) => {
   window.exportTextBackup = function () {
     sortAllDataDateWise();
     var snap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : JSON.parse(JSON.stringify(window.appData || {}));
-    snap.settings = { farmName: "MASUFA POULTRY FARM PVT. LTD.", phone: "9123360970/8013011282" };
+    snap.settings = { farmName: FARM_TITLE, phone: "9123360970/8013011282" };
     var fileName = "MaSuFa_Poultry_Backup_" + todayISO() + ".txt";
     var blob = new Blob([BACKUP_HEADER + JSON.stringify(snap, null, 2)], { type: "text/plain;charset=utf-8" });
     var url = URL.createObjectURL(blob);
