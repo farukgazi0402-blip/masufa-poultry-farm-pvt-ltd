@@ -10417,11 +10417,13 @@ window.addEventListener('storage', (ev) => {
 
 
 
+
+
 <script>
-// ==================== MASUFA ALL-PDF-BUTTONS + HEADER + ADDRESS ENGINE V10 ====================
+// ==================== MASUFA REAL PDF FILE + DIRECT VIEWER/SHARE ENGINE V11 ====================
 (function () {
-  if (window.__masufaEngineV10) return;
-  window.__masufaEngineV10 = true;
+  if (window.__masufaEngineV11) return;
+  window.__masufaEngineV11 = true;
 
   var FARM_TITLE = "MASUFA POULTRY FARM PVT. LTD.";
   var FARM_ADDRESS = "KharddaSinga, Swarupnagar, North 24 Parganas, West Bengal - Ph: 9123360970 / 8013011282";
@@ -10476,14 +10478,8 @@ window.addEventListener('storage', (ev) => {
 
   function escPdf(rawStr) {
     return String(rawStr == null ? "" : rawStr)
-      .replace(/₹/g, "Rs. ")
-      .replace(/•/g, " - ")
-      .replace(/→/g, " -> ")
-      .replace(/[–—]/g, "-")
-      .replace(/[^\x20-\x7E]/g, " ")
-      .replace(/\\/g, "\\\\")
-      .replace(/\(/g, "\\(")
-      .replace(/\)/g, "\\)");
+      .replace(/₹/g, "Rs. ").replace(/•/g, " - ").replace(/→/g, " -> ").replace(/[–—]/g, "-")
+      .replace(/[^\x20-\x7E]/g, " ").replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
   }
 
   var HELV_W = {
@@ -10528,7 +10524,6 @@ window.addEventListener('storage', (ev) => {
   function fmtINR(v) { return (typeof formatINR === "function") ? formatINR(v) : ("Rs. " + Math.round(Number(v) || 0).toLocaleString("en-IN")); }
   function toast(msg) { if (typeof showToast === "function") showToast(msg); }
 
-  // Always builds A4 Vector PDF with FARM_TITLE on top and FARM_ADDRESS directly below on every page
   function buildMasufaVectorPdfBlob(reportTitle, headers, colWeights, rows, totalLine) {
     var pageW = 595.28, pageH = 841.89, mx = 26, myTop = 24, myBot = 40, innerW = pageW - mx * 2;
     var sumW = colWeights.reduce(function (a, b) { return a + b; }, 0);
@@ -10550,7 +10545,6 @@ window.addEventListener('storage', (ev) => {
       ops.push("BT /F2 7.5 Tf 0.42 0.47 0.54 rg " + (pageW - mx - tw(rt, 7.5, true)).toFixed(2) + " " + (pageH - fy) + " Td (" + escPdf(rt) + ") Tj ET");
     }
     function drawPageHeader() {
-      // Banner with Title on top, Address directly below, and Report sub-label
       rect(mx, y, innerW, 68, [0.06, 0.34, 0.36], [0.06, 0.34, 0.36], 1);
       rect(mx, y + 64, innerW, 4, [0.95, 0.65, 0.14], null, 0);
       ops.push("BT /F2 14 Tf 1 1 1 rg " + (mx + 12) + " " + (pageH - (y + 21)) + " Td (" + escPdf(FARM_TITLE) + ") Tj ET");
@@ -10653,6 +10647,7 @@ window.addEventListener('storage', (ev) => {
     });
   }
 
+  // Try opening PDF directly via fileOpener2 first; only fall back to Share if open fails
   window.MSAppNativeBridge = window.MSAppNativeBridge || {};
   window.MSAppNativeBridge.saveAndOpenPdfFile = async function (fileName, pdfBlob) {
     var safeName = String(fileName || "report.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -10676,15 +10671,21 @@ window.addEventListener('storage', (ev) => {
             var opened = await new Promise(function (resolveOpen) {
               var onErr = function () { resolveOpen(false); };
               var onOk = function () { resolveOpen(true); };
-              if (typeof fo.showOpenWithDialog === "function") fo.showOpenWithDialog(nativeUrl, "application/pdf", { success: onOk, error: onErr });
-              else if (typeof fo.open === "function") fo.open(nativeUrl, "application/pdf", { success: onOk, error: onErr });
+              if (typeof fo.open === "function") fo.open(nativeUrl, "application/pdf", { success: onOk, error: onErr });
+              else if (typeof fo.showOpenWithDialog === "function") fo.showOpenWithDialog(nativeUrl, "application/pdf", { success: onOk, error: onErr });
               else resolveOpen(false);
             });
             if (opened) return true;
-            if (window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.shareWithOptions === "function") {
-              window.plugins.socialsharing.shareWithOptions({ message: safeName, subject: safeName, files: [nativeUrl] }, function () {}, function () {});
-              return true;
-            }
+          }
+          if (nativeUrl && window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.shareWithOptions === "function") {
+            await new Promise(function (resShare) {
+              window.plugins.socialsharing.shareWithOptions(
+                { message: safeName, subject: safeName, files: [nativeUrl] },
+                function () { resShare(true); },
+                function () { resShare(false); }
+              );
+            });
+            return true;
           }
         } catch (err) {}
       }
@@ -10709,7 +10710,6 @@ window.addEventListener('storage', (ev) => {
     return b || null;
   }
 
-  // Override ALL PDF functions so every PDF button across the entire app generates a real PDF with Title + Address
   window.openA4ReportForPage = async function (pageKey) {
     sortAllDataDateWise();
     var data = window.appData || {}, batches = Array.isArray(data.batches) ? data.batches : [], rows = [], tot = 0;
@@ -10738,16 +10738,12 @@ window.addEventListener('storage', (ev) => {
     if (!batch) { toast("NO BATCH FOUND"); return; }
     var m = typeof getBatchMetrics === "function" ? getBatchMetrics(batch) : {};
     var rows = [
-      ["Batch Name", batch.name || "BATCH"],
-      ["Placement Date", fmtDate(batch.date)],
-      ["Placed Chicks", String(m.placed || 0)],
-      ["Mortality", (m.dead || 0) + " (" + (m.mortalityPct || 0) + "%)"],
-      ["Live Birds", String(m.liveBirds || 0)],
-      ["Sold Birds", (m.soldBirds || 0) + " (" + (m.soldWeightKg || 0) + " Kg)"],
+      ["Batch Name", batch.name || "BATCH"], ["Placement Date", fmtDate(batch.date)],
+      ["Placed Chicks", String(m.placed || 0)], ["Mortality", (m.dead || 0) + " (" + (m.mortalityPct || 0) + "%)"],
+      ["Live Birds", String(m.liveBirds || 0)], ["Sold Birds", (m.soldBirds || 0) + " (" + (m.soldWeightKg || 0) + " Kg)"],
       ["Feed Eaten", (m.feedEatenBags || 0) + " Bags (" + (m.feedEatenKg || 0) + " Kg)"],
       ["FCR / CFCR", (m.fcr || "N/A") + " / " + (m.cfcr || "N/A")],
-      ["Sales Revenue", fmtINR(m.revenue || 0)],
-      ["Total Cost", fmtINR(m.totalBatchCost || 0)],
+      ["Sales Revenue", fmtINR(m.revenue || 0)], ["Total Cost", fmtINR(m.totalBatchCost || 0)],
       ["Net Profit / Loss", fmtINR(m.batchProfit || 0)]
     ];
     await window.MSAppNativeBridge.saveAndOpenPdfFile((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_Summary.pdf", buildMasufaVectorPdfBlob(batch.name + " FULL SUMMARY REPORT", ["FIELD", "VALUE"], [40, 60], rows, "NET P&L: " + fmtINR(m.batchProfit || 0)));
@@ -10758,14 +10754,10 @@ window.addEventListener('storage', (ev) => {
     if (!batch) { toast("NO BATCH FOUND"); return; }
     var m = typeof getBatchMetrics === "function" ? getBatchMetrics(batch) : {};
     var rows = [
-      ["Batch Name", batch.name || "BATCH"],
-      ["Placement Date", fmtDate(batch.date)],
-      ["Closed Date", batch.closedDate ? fmtDate(batch.closedDate) : "-"],
-      ["Placed Chicks", String(m.placed || 0)],
-      ["Mortality", (m.dead || 0) + " (" + (m.mortalityPct || 0) + "%)"],
-      ["Sold Birds", String(m.soldBirds || 0)],
-      ["Feed Eaten", (m.feedEatenKg || 0) + " Kg"],
-      ["FCR / CFCR", (m.fcr || "N/A") + " / " + (m.cfcr || "N/A")],
+      ["Batch Name", batch.name || "BATCH"], ["Placement Date", fmtDate(batch.date)],
+      ["Closed Date", batch.closedDate ? fmtDate(batch.closedDate) : "-"], ["Placed Chicks", String(m.placed || 0)],
+      ["Mortality", (m.dead || 0) + " (" + (m.mortalityPct || 0) + "%)"], ["Sold Birds", String(m.soldBirds || 0)],
+      ["Feed Eaten", (m.feedEatenKg || 0) + " Kg"], ["FCR / CFCR", (m.fcr || "N/A") + " / " + (m.cfcr || "N/A")],
       ["Net P&L", fmtINR(m.batchProfit || 0)]
     ];
     await window.MSAppNativeBridge.saveAndOpenPdfFile((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_Growing_Charge.pdf", buildMasufaVectorPdfBlob(batch.name + " GROWING CHARGE REPORT", ["PARTICULAR", "VALUE"], [42, 58], rows, "NET P&L: " + fmtINR(m.batchProfit || 0)));
