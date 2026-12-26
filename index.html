@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#eef8f3">
     <meta name="msapplication-navbutton-color" content="#eef8f3">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -415,6 +415,36 @@
             padding-top: var(--safe-top);
             padding-bottom: var(--safe-bottom);
         }
+
+        html, body, #app-shell {
+            background-color: #ffffff !important;
+        }
+        #bottom-nav-bar {
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            padding-bottom: max(env(safe-area-inset-bottom, 0px), 12px) !important;
+            background: #ffffff !important;
+            border-top: 1px solid #e2e8f0 !important;
+            box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06) !important;
+        }
+        #bottom-nav-bar::after {
+            content: "";
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: -120px;
+            height: 120px;
+            background: #ffffff;
+            pointer-events: none;
+            z-index: -1;
+        }
+        #firebase-auth-screen {
+            bottom: -120px !important;
+            height: calc(100dvh + 120px) !important;
+            padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+            background: linear-gradient(135deg, #e8f5ee 0%, #f7f8f3 52%, #f4efe0 100%) !important;
+        }
     </style>
     <script src="cordova.js"></script>
 </head>
@@ -441,9 +471,7 @@
                 <h1 class="font-display font-black text-[24px] sm:text-[26px] text-[#0f172a] leading-[1.15] tracking-tight pt-1">
                     MaSuFa Poultry Farm<br>Private Limited
                 </h1>
-                <p id="firebase-sync-status" class="text-[13.5px] text-[#526071] font-medium">
-                    Sign in to access your farm dashboard
-                </p>
+                <p id="firebase-sync-status" class="hidden"></p>
             </div>
 
             <form id="firebase-login-form" class="space-y-4">
@@ -485,10 +513,6 @@
                     class="w-full py-3.5 rounded-[14px] bg-[#167367] hover:bg-[#125f55] text-white text-[15px] font-bold tracking-wide shadow-sm active:scale-[0.99] transition">
                     Sign In
                 </button>
-
-                <p class="text-center text-[12px] text-[#64748b] leading-relaxed pt-1">
-                    Sign in using the email address and password already registered in Firebase Authentication.
-                </p>
             </form>
         </div>
     </div>
@@ -12894,6 +12918,7 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
 
   function setSyncBanner(text, tone) {
     if (!statusEl) return;
+    statusEl.classList.add("hidden");
     statusEl.textContent = text;
     statusEl.classList.remove("text-emerald-700", "text-rose-600", "text-amber-700", "text-slate-500");
     if (tone === "ok") statusEl.classList.add("text-emerald-700");
@@ -13100,10 +13125,12 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
     onAuthStateChanged(auth, async (user) => {
       if (user) {
         activeUid = user.uid;
-        await restoreCloudData(user.uid);
+        try { localStorage.setItem("MASUFA_AUTH_SESSION_V1", user.uid); } catch (e) {}
         showAppShell();
+        restoreCloudData(user.uid);
       } else {
         activeUid = null;
+        try { localStorage.removeItem("MASUFA_AUTH_SESSION_V1"); } catch (e) {}
         showAuthGate("");
       }
     });
@@ -13132,8 +13159,9 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
         await setPersistence(auth, browserLocalPersistence);
         const cred = await signInWithEmailAndPassword(auth, email, password);
         activeUid = cred.user.uid;
-        await restoreCloudData(cred.user.uid);
+        try { localStorage.setItem("MASUFA_AUTH_SESSION_V1", cred.user.uid); } catch (e) {}
         showAppShell();
+        restoreCloudData(cred.user.uid);
       } catch (err) {
         showAuthGate("Invalid email or password");
       } finally {
@@ -13153,6 +13181,7 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
           await writeSnapshotToFirestore(activeUid, snap);
         }
       } catch (e) {}
+      try { localStorage.removeItem("MASUFA_AUTH_SESSION_V1"); } catch (e) {}
       try {
         if (auth) await signOut(auth);
       } catch (e) {}
@@ -13422,6 +13451,94 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
       goBack();
     }
   });
+})();
+</script>
+
+<script>
+(function () {
+  try {
+    var savedUid = localStorage.getItem("MASUFA_AUTH_SESSION_V1");
+    if (savedUid) {
+      var authEl = document.getElementById("firebase-auth-screen");
+      var shellEl = document.getElementById("app-shell");
+      if (authEl) authEl.classList.add("hidden");
+      if (shellEl) shellEl.classList.remove("hidden");
+    }
+  } catch (e) {}
+})();
+</script>
+
+<script>
+(function () {
+  function isZeroStockOptionText(txt) {
+    if (!txt) return false;
+    var norm = String(txt).replace(/\s+/g, ' ').trim().toUpperCase();
+    return /\(\s*0(?:\.0+)?\s*KG\s*STOCK\s*\)/.test(norm) ||
+           /\(\s*0(?:\.0+)?\s*BAGS?\s*STOCK\s*\)/.test(norm) ||
+           /\bSTOCK\s*:\s*0(?:\.0+)?\s*KG\b/.test(norm);
+  }
+
+  function pruneZeroStockFeedOptions() {
+    var selects = document.querySelectorAll(
+      '#inp-bdaily-feed-date-lot, select.bdaily-feed-lot-select, #page-batch-daily-entry select'
+    );
+    selects.forEach(function (sel) {
+      if (!sel || !sel.options) return;
+      var removedSelected = false;
+      for (var i = sel.options.length - 1; i >= 0; i--) {
+        var opt = sel.options[i];
+        if (isZeroStockOptionText(opt.textContent || opt.label || '')) {
+          if (opt.selected) removedSelected = true;
+          sel.remove(i);
+        }
+      }
+      if (sel.options.length === 0) {
+        var emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = 'NO STOCK AVAILABLE';
+        sel.appendChild(emptyOpt);
+      } else if (removedSelected) {
+        sel.selectedIndex = 0;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  }
+
+  window.pruneZeroStockFeedOptions = pruneZeroStockFeedOptions;
+
+  var origSync = window.syncUniqueFeedLotDropdowns;
+  if (typeof origSync === 'function') {
+    window.syncUniqueFeedLotDropdowns = function () {
+      var res = origSync.apply(this, arguments);
+      pruneZeroStockFeedOptions();
+      return res;
+    };
+  }
+
+  var origRenderDaily = window.renderBatchDailyEntryPage;
+  if (typeof origRenderDaily === 'function') {
+    window.renderBatchDailyEntryPage = function () {
+      var res = origRenderDaily.apply(this, arguments);
+      pruneZeroStockFeedOptions();
+      return res;
+    };
+  }
+
+  var observer = new MutationObserver(function () {
+    pruneZeroStockFeedOptions();
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    pruneZeroStockFeedOptions();
+    var target = document.getElementById('page-batch-daily-entry') || document.body;
+    observer.observe(target, { childList: true, subtree: true });
+  });
+
+  document.addEventListener('change', function (e) {
+    if (e && e.target && e.target.closest && e.target.closest('#page-batch-daily-entry')) {
+      setTimeout(pruneZeroStockFeedOptions, 0);
+    }
+  }, true);
 })();
 </script>
 </body>
