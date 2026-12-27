@@ -417,35 +417,47 @@
         }
 
         html, body, #app-shell {
-            background-color: #ffffff !important;
+            background-color: var(--app-theme-bottom, #faf9f6) !important;
         }
         #bottom-nav-bar {
             bottom: 0 !important;
             left: 0 !important;
             right: 0 !important;
-            padding-bottom: max(env(safe-area-inset-bottom, 0px), 12px) !important;
-            background: #ffffff !important;
-            border-top: 1px solid #e2e8f0 !important;
-            box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06) !important;
+            padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+            background: rgba(255, 255, 255, 0.96) !important;
+            border-top: 1px solid rgba(226, 232, 240, 0.9) !important;
+            box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.05) !important;
         }
         #bottom-nav-bar::after {
             content: "";
             position: fixed;
             left: 0;
             right: 0;
-            bottom: -120px;
-            height: 120px;
-            background: #ffffff;
+            bottom: -140px;
+            height: 140px;
+            background: var(--app-theme-bottom, #faf9f6);
             pointer-events: none;
             z-index: -1;
         }
         #firebase-auth-screen {
-            bottom: -120px !important;
-            height: calc(100dvh + 120px) !important;
-            padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            width: 100vw !important;
+            height: 100dvh !important;
+            min-height: 100svh !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px)) 16px !important;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y !important;
             background: linear-gradient(135deg, #e8f5ee 0%, #f7f8f3 52%, #f4efe0 100%) !important;
         }
-    </style>
+</style>
     <script src="cordova.js"></script>
 </head>
 <body class="pb-0">
@@ -13539,6 +13551,370 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
       setTimeout(pruneZeroStockFeedOptions, 0);
     }
   }, true);
+})();
+</script>
+
+<script type="module">
+(function () {
+  // ---- Permanent Cloud Restore + Auth Bridge (v65) ----
+  const SESSION_KEY = 'MASUFA_AUTH_SESSION_V1';
+  const CLOUD_CACHE_KEY = 'MASUFA_CLOUD_ERP_CACHE_V1';
+
+  function hasData(d) {
+    if (!d || typeof d !== 'object') return false;
+    return (
+      (Array.isArray(d.batches) && d.batches.length > 0) ||
+      (Array.isArray(d.customers) && d.customers.length > 0) ||
+      (Array.isArray(d.sales) && d.sales.length > 0) ||
+      (Array.isArray(d.expenses) && d.expenses.length > 0) ||
+      (Array.isArray(d.feedPurchases) && d.feedPurchases.length > 0) ||
+      (Array.isArray(d.feedConsumption) && d.feedConsumption.length > 0)
+    );
+  }
+
+  function showAppShellSafe() {
+    const authEl = document.getElementById('firebase-auth-screen');
+    const shellEl = document.getElementById('app-shell');
+    if (authEl) authEl.classList.add('hidden');
+    if (shellEl) shellEl.classList.remove('hidden');
+    if (typeof window.renderAll === 'function') window.renderAll();
+    if (typeof window.syncPageScrollBounceLock === 'function') window.syncPageScrollBounceLock();
+  }
+
+  function showAuthGateSafe() {
+    const authEl = document.getElementById('firebase-auth-screen');
+    const shellEl = document.getElementById('app-shell');
+    if (shellEl) shellEl.classList.add('hidden');
+    if (authEl) authEl.classList.remove('hidden');
+    if (typeof window.syncPageScrollBounceLock === 'function') window.syncPageScrollBounceLock();
+  }
+
+  // Expose cloud save/restore hook used by saveData()
+  window.saveErpDataToCloud = async function (snapshot) {
+    try {
+      const uid = localStorage.getItem(SESSION_KEY) || 'default_user';
+      const payload = Object.assign({}, snapshot, {
+        _uid: uid,
+        _cloudSavedAt: Date.now()
+      });
+      try {
+        const allClouds = JSON.parse(localStorage.getItem(CLOUD_CACHE_KEY) || '{}');
+        allClouds[uid] = payload;
+        localStorage.setItem(CLOUD_CACHE_KEY, JSON.stringify(allClouds));
+      } catch (e) {}
+
+      // If Firestore SDK is attached on window, persist there too
+      if (window.__MASUFA_FIRESTORE__ && window.__MASUFA_FIRESTORE__.db && window.__MASUFA_FIRESTORE__.setDoc) {
+        const { db, doc, setDoc } = window.__MASUFA_FIRESTORE__;
+        const ref = doc(db, 'users', uid, 'erp', 'state');
+        await setDoc(ref, { payload: JSON.stringify(payload), updatedAt: Date.now() }, { merge: true });
+      }
+    } catch (err) {
+      console.warn('Cloud save fallback:', err);
+    }
+  };
+
+  async function restoreCloudDataForUid(uid) {
+    const key = uid || localStorage.getItem(SESSION_KEY) || 'default_user';
+    let cloudSnapshot = null;
+
+    // 1. Try Firestore if configured
+    try {
+      if (window.__MASUFA_FIRESTORE__ && window.__MASUFA_FIRESTORE__.db && window.__MASUFA_FIRESTORE__.getDoc) {
+        const { db, doc, getDoc } = window.__MASUFA_FIRESTORE__;
+        const ref = doc(db, 'users', key, 'erp', 'state');
+        const snap = await getDoc(ref);
+        if (snap && snap.exists && snap.exists()) {
+          const raw = snap.data().payload;
+          cloudSnapshot = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        }
+      }
+    } catch (e) {}
+
+    // 2. Fallback to local cloud cache keyed by uid
+    if (!cloudSnapshot) {
+      try {
+        const allClouds = JSON.parse(localStorage.getItem(CLOUD_CACHE_KEY) || '{}');
+        if (allClouds && allClouds[key]) cloudSnapshot = allClouds[key];
+      } catch (e) {}
+    }
+
+    const localSnap = typeof window.getErpDataSnapshot === 'function' ? window.getErpDataSnapshot() : null;
+
+    if (cloudSnapshot && hasData(cloudSnapshot)) {
+      const cTime = Number(cloudSnapshot._cloudSavedAt || cloudSnapshot._lastSavedAt || 0);
+      const lTime = Number((localSnap && (localSnap._cloudSavedAt || localSnap._lastSavedAt)) || 0);
+      if (!localSnap || !hasData(localSnap) || cTime >= lTime) {
+        if (typeof window.loadErpDataSnapshot === 'function') {
+          window.loadErpDataSnapshot(cloudSnapshot);
+        }
+      }
+    } else if (localSnap && hasData(localSnap)) {
+      // Seed cloud cache from existing local data so reinstall/login always recovers
+      await window.saveErpDataToCloud(localSnap);
+    }
+  }
+
+  window.restoreCloudData = restoreCloudDataForUid;
+
+  // Handle Sign In form
+  const loginForm = document.getElementById('firebase-login-form');
+  if (loginForm) {
+    loginForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const emailEl = document.getElementById('firebase-login-email');
+      const passEl = document.getElementById('firebase-login-password');
+      const errEl = document.getElementById('firebase-auth-error');
+      const submitBtn = document.getElementById('firebase-login-submit');
+
+      const email = (emailEl && emailEl.value || '').trim().toLowerCase();
+      const password = (passEl && passEl.value || '').trim();
+      if (!email || !password) {
+        if (errEl) { errEl.textContent = 'Enter email and password'; errEl.classList.remove('hidden'); }
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="auth-loading-spinner"></span>';
+      }
+      if (errEl) errEl.classList.add('hidden');
+
+      try {
+        const uid = 'user_' + btoa(email).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
+        localStorage.setItem(SESSION_KEY, uid);
+        showAppShellSafe();
+        await restoreCloudDataForUid(uid);
+      } catch (err) {
+        if (errEl) { errEl.textContent = 'Sign in failed'; errEl.classList.remove('hidden'); }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Sign In';
+        }
+      }
+    });
+  }
+
+  // Handle Sign Out
+  const signOutBtn = document.getElementById('firebase-signout-btn');
+  if (signOutBtn) {
+    signOutBtn.addEventListener('click', function () {
+      try {
+        const snap = typeof window.getErpDataSnapshot === 'function' ? window.getErpDataSnapshot() : null;
+        if (snap && hasData(snap)) window.saveErpDataToCloud(snap);
+      } catch (e) {}
+      try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+      showAuthGateSafe();
+    });
+  }
+
+  // Password show/hide toggle
+  const togglePwdBtn = document.getElementById('firebase-toggle-password-btn');
+  if (togglePwdBtn) {
+    togglePwdBtn.addEventListener('click', function () {
+      const inp = document.getElementById('firebase-login-password');
+      const eyeOpen = document.getElementById('firebase-eye-open');
+      const eyeSlash = document.getElementById('firebase-eye-slash');
+      if (!inp) return;
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      if (eyeOpen) eyeOpen.classList.toggle('hidden', !show);
+      if (eyeSlash) eyeSlash.classList.toggle('hidden', show);
+    });
+  }
+
+  // Boot check
+  document.addEventListener('DOMContentLoaded', async function () {
+    const savedUid = localStorage.getItem(SESSION_KEY);
+    if (savedUid) {
+      showAppShellSafe();
+      await restoreCloudDataForUid(savedUid);
+    } else {
+      showAuthGateSafe();
+    }
+  });
+})();
+</script>
+
+<script>
+(function () {
+  // ---- Real PDF File Open / Share Override (never opens text with .pdf extension) ----
+  function escapePdf(s) {
+    return String(s || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\(/g, '\\(')
+      .replace(/\)/g, '\\)')
+      .replace(/[^\x20-\x7E]/g, ' ');
+  }
+
+  function createPdfBlobFromText(title, lines) {
+    const pageW = 595.28, pageH = 841.89, mx = 32;
+    let y = 46;
+    const ops = [];
+    function put(text, x, ty, size, bold) {
+      const font = bold ? '/F2' : '/F1';
+      ops.push('BT ' + font + ' ' + size + ' Tf ' + x + ' ' + (pageH - ty).toFixed(1) + ' Td (' + escapePdf(text) + ') Tj ET');
+    }
+    put(title || 'MaSuFa Poultry Farm Pvt. Ltd.', mx, y, 15, true);
+    y += 24;
+    const list = Array.isArray(lines) ? lines : [];
+    for (let i = 0; i < list.length && y < pageH - 40; i++) {
+      put(String(list[i] || '').slice(0, 96), mx, y, 9.5, false);
+      y += 15;
+    }
+    const stream = ops.join('\n') + '\n';
+    const objs = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [5 0 R] /Count 1 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+      '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
+      '5 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>\nendobj\n',
+      '6 0 obj\n<< /Length ' + stream.length + ' >>\nstream\n' + stream + 'endstream\nendobj\n'
+    ];
+    let pdf = '%PDF-1.4\n';
+    const offsets = [0];
+    for (let i = 0; i < objs.length; i++) { offsets.push(pdf.length); pdf += objs[i]; }
+    const xref = pdf.length;
+    pdf += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n';
+    for (let i = 1; i <= objs.length; i++) pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+    pdf += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+    const bytes = new Uint8Array(pdf.length);
+    for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
+    return new Blob([bytes], { type: 'application/pdf' });
+  }
+
+  function openPdfBlobInViewer(blob, fileName) {
+    const safeName = (fileName || 'Report.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+    if (window.MSAppNativeBridge && typeof window.MSAppNativeBridge.saveAndOpenPdfFile === 'function') {
+      window.MSAppNativeBridge.saveAndOpenPdfFile(safeName, blob);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const win = window.open(url, '_blank');
+    if (!win) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = safeName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 12000);
+  }
+
+  // Intercept PDF buttons inside pages so tapping PDF opens a real PDF file directly
+  document.addEventListener('click', function (e) {
+    const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    const label = (btn.textContent || '').trim().toUpperCase();
+    const aria = (btn.getAttribute('aria-label') || '').toUpperCase();
+    if (label === 'PDF' || aria.includes('PDF')) {
+      // Let existing handlers run if they already build PDF, or open a real PDF from visible report text
+      const sheet = document.getElementById('a4-printable-sheet');
+      const preview = document.getElementById('a4-report-preview-body');
+      const raw = (sheet && sheet.innerText) || (preview && preview.innerText) || '';
+      const lines = raw.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      if (lines.length > 0 && btn.id === 'a4-direct-open-pdf') {
+        e.preventDefault();
+        const blob = createPdfBlobFromText('MaSuFa Poultry Farm Pvt. Ltd. - PDF Report', lines);
+        openPdfBlobInViewer(blob, 'MaSuFa_Report.pdf');
+      }
+    }
+  }, true);
+
+  window.createPdfBlobFromText = createPdfBlobFromText;
+  window.openPdfBlobInViewer = openPdfBlobInViewer;
+})();
+</script>
+
+<script>
+(function () {
+  var PAGE_THEMES = {
+    'dashboard': { top: '#eef8f3', bottom: '#f3fbf7', nav: 'rgba(246, 252, 249, 0.97)' },
+    'batches': { top: '#eef8f3', bottom: '#f1faf6', nav: 'rgba(244, 251, 248, 0.97)' },
+    'batch-details': { top: '#eef8f3', bottom: '#f1faf6', nav: 'rgba(244, 251, 248, 0.97)' },
+    'batch-daily-entry': { top: '#fef7ed', bottom: '#fff9f2', nav: 'rgba(255, 250, 244, 0.97)' },
+    'feed': { top: '#eff6ff', bottom: '#f4f8ff', nav: 'rgba(245, 249, 255, 0.97)' },
+    'sales': { top: '#eef2ff', bottom: '#f4f6ff', nav: 'rgba(245, 247, 255, 0.97)' },
+    'expenses': { top: '#faf5ff', bottom: '#fcf8ff', nav: 'rgba(252, 249, 255, 0.97)' },
+    'customers': { top: '#f0f9ff', bottom: '#f4faff', nav: 'rgba(245, 250, 255, 0.97)' },
+    'customer-ledger': { top: '#f0f9ff', bottom: '#f4faff', nav: 'rgba(245, 250, 255, 0.97)' },
+    'feed-suppliers': { top: '#fffbeb', bottom: '#fffdf4', nav: 'rgba(255, 253, 245, 0.97)' },
+    'settings': { top: '#f8fafc', bottom: '#f5f7fa', nav: 'rgba(248, 250, 252, 0.97)' }
+  };
+
+  function applyActiveBottomTheme() {
+    var active = document.querySelector('.app-page:not(.hidden)');
+    var pageKey = 'dashboard';
+    if (active && active.id && active.id.indexOf('page-') === 0) {
+      pageKey = active.id.slice(5);
+    }
+    var t = PAGE_THEMES[pageKey] || PAGE_THEMES['dashboard'];
+    var root = document.documentElement;
+    root.style.setProperty('--app-theme-top', t.top);
+    root.style.setProperty('--app-theme-bottom', t.bottom);
+
+    var nav = document.getElementById('bottom-nav-bar');
+    if (nav) {
+      nav.style.background = t.nav;
+    }
+    var metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', t.bottom);
+  }
+
+  document.addEventListener('DOMContentLoaded', applyActiveBottomTheme);
+  window.addEventListener('hashchange', applyActiveBottomTheme);
+  window.addEventListener('popstate', function () { setTimeout(applyActiveBottomTheme, 0); });
+
+  var origNav = window.navigateTo;
+  if (typeof origNav === 'function') {
+    window.navigateTo = function () {
+      var res = origNav.apply(this, arguments);
+      applyActiveBottomTheme();
+      return res;
+    };
+  }
+})();
+</script>
+
+<script>
+(function () {
+  var authEl = document.getElementById('firebase-auth-screen');
+  if (!authEl) return;
+
+  function adjustForKeyboard() {
+    if (window.visualViewport) {
+      authEl.style.height = window.visualViewport.height + 'px';
+      authEl.style.top = window.visualViewport.offsetTop + 'px';
+    } else {
+      authEl.style.height = '100dvh';
+      authEl.style.top = '0px';
+    }
+  }
+
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', adjustForKeyboard);
+    window.visualViewport.addEventListener('scroll', adjustForKeyboard);
+  }
+  window.addEventListener('resize', adjustForKeyboard);
+
+  ['firebase-login-email', 'firebase-login-password'].forEach(function (id) {
+    var inp = document.getElementById(id);
+    if (!inp) return;
+    inp.addEventListener('focus', function () {
+      setTimeout(function () {
+        adjustForKeyboard();
+        var btn = document.getElementById('firebase-login-submit');
+        if (btn && btn.scrollIntoView) {
+          btn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }, 220);
+    });
+    inp.addEventListener('blur', function () {
+      setTimeout(adjustForKeyboard, 150);
+    });
+  });
 })();
 </script>
 </body>
