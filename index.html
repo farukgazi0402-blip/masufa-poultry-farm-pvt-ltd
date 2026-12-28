@@ -1993,7 +1993,7 @@
                 </div>
                 <div>
                     <label class="block text-[11px] font-extrabold text-slate-700 uppercase mb-0.5">AMOUNT (₹) *</label>
-                    <input type="number" step="0.01" id="inp-exp-amount" required min="1" placeholder="2500" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
+                    <input type="number" step="0.01" id="inp-exp-amount" required min="1" placeholder="900" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
                 </div>
                 <div>
                     <label class="block text-[11px] font-extrabold text-slate-700 uppercase mb-0.5">QUANTITY (OPTIONAL)</label>
@@ -13863,7 +13863,7 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
       a.click();
       a.remove();
     }
-    setTimeout(() => URL.revokeObjectURL(url), 12000);
+    setTimeout(() => URL.revokeObjectURL(url), 3500);
   }
 window.createPdfBlobFromText = createPdfBlobFromText;
   window.openPdfBlobInViewer = openPdfBlobInViewer;
@@ -14246,22 +14246,28 @@ window.createPdfBlobFromText = createPdfBlobFromText;
           localStorage.setItem("MASUFA_LAST_AUTH_USER_V1", (cred.user.email || email).toLowerCase());
         } catch (err) {}
 
-        const cloudSnapshot = await pullCloudSnapshot(cred.user.uid);
-        const cloudCount = countSnapshotRecords(cloudSnapshot);
-        const localSnap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : null;
-        const localCount = countSnapshotRecords(localSnap);
-        if (cloudSnapshot && cloudCount > 0 && typeof window.loadErpDataSnapshot === "function") {
-          isApplyingCloudSnapshot = true;
-          try {
-            window.loadErpDataSnapshot(cloudSnapshot);
-          } finally {
-            isApplyingCloudSnapshot = false;
-          }
-        } else if (localSnap && localCount > 0) {
-          await pushCloudSnapshotNow(localSnap);
-        }
-
         showAppShell();
+        (async function () {
+          try {
+            const cloudSnapshot = await Promise.race([
+              pullCloudSnapshot(cred.user.uid),
+              new Promise(function (res) { setTimeout(function () { res(null); }, 4000); })
+            ]);
+            const cloudCount = countSnapshotRecords(cloudSnapshot);
+            const localSnap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : null;
+            const localCount = countSnapshotRecords(localSnap);
+            if (cloudSnapshot && cloudCount > 0 && typeof window.loadErpDataSnapshot === "function") {
+              isApplyingCloudSnapshot = true;
+              try {
+                window.loadErpDataSnapshot(cloudSnapshot);
+              } finally {
+                isApplyingCloudSnapshot = false;
+              }
+            } else if (localSnap && localCount > 0) {
+              await pushCloudSnapshotNow(localSnap);
+            }
+          } catch (e) {}
+        })();
       } catch (err) {
         console.error("Firebase sign-in error:", err);
         showAuthError("Invalid username & password");
@@ -14311,7 +14317,7 @@ window.createPdfBlobFromText = createPdfBlobFromText;
           if (!auth.currentUser && !activeUser) {
             showAuthScreen();
           }
-        }, 2500);
+        }, 900);
         return;
       }
       activeUser = null;
@@ -14551,7 +14557,7 @@ window.createPdfBlobFromText = createPdfBlobFromText;
         if (!isLoggedIn) {
           showInvalidCredsError();
         }
-      }, 12000);
+      }, 3500);
     }, false);
   }
 })();
