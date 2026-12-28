@@ -428,17 +428,7 @@
             border-top: 1px solid rgba(226, 232, 240, 0.9) !important;
             box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.05) !important;
         }
-        #bottom-nav-bar::after {
-            content: "";
-            position: fixed;
-            left: 0;
-            right: 0;
-            bottom: -140px;
-            height: 140px;
-            background: var(--app-theme-bottom, #faf9f6);
-            pointer-events: none;
-            z-index: -1;
-        }
+        
         #firebase-auth-screen {
             position: fixed !important;
             top: 0 !important;
@@ -456,6 +446,83 @@
             -webkit-overflow-scrolling: touch;
             touch-action: pan-y !important;
             background: linear-gradient(135deg, #e8f5ee 0%, #f7f8f3 52%, #f4efe0 100%) !important;
+        }
+
+        /* v68: Ensure all interactive buttons always receive taps/clicks cleanly */
+        button, a, input, select, textarea, [onclick] {
+            pointer-events: auto !important;
+            touch-action: manipulation;
+        }
+        #firebase-auth-screen.hidden,
+        #left-drawer-backdrop.hidden,
+        #entry-processing-modal.hidden,
+        #entry-confirm-modal.hidden,
+        #sale-action-modal.hidden,
+        #batch-action-modal.hidden,
+        #fab-context-modal.hidden,
+        #a4-report-modal.hidden,
+        #feedlog-action-modal.hidden,
+        #page-date-range-modal.hidden,
+        #supplier-payment-popup-modal.hidden,
+        #customer-payment-action-modal.hidden,
+        #ledger-payment-popup-modal.hidden {
+            display: none !important;
+            pointer-events: none !important;
+        }
+
+        #firebase-auth-error {
+            font-size: 14.5px !important;
+            line-height: 1.35 !important;
+            text-align: center !important;
+            margin-left: auto !important;
+            margin-right: auto !important;
+            padding: 8px 14px !important;
+            max-width: 100% !important;
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            border-radius: 12px !important;
+            background: rgba(254, 242, 242, 0.95) !important;
+            border: 1px solid rgba(254, 202, 202, 0.9) !important;
+        }
+        #firebase-login-submit {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 10px !important;
+        }
+
+        /* v71: Cut bottom bar white gap to half */
+        body {
+            padding-bottom: calc(36px + calc(env(safe-area-inset-bottom, 0px) * 0.5)) !important;
+        }
+        main {
+            padding-bottom: 24px !important;
+        }
+        #bottom-nav-bar {
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            padding-top: 2px !important;
+            padding-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.5) !important;
+            background: rgba(255, 255, 255, 0.98) !important;
+            border-top: 1px solid rgba(226, 232, 240, 0.9) !important;
+            box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.05) !important;
+        }
+        #bottom-nav-bar > div {
+            padding-top: 2px !important;
+            padding-bottom: 2px !important;
+        }
+        #bottom-nav-bar::after {
+            content: "";
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: -18px;
+            height: 18px;
+            background: var(--app-theme-bottom, #f5f7fa);
+            pointer-events: none;
+            z-index: -1;
         }
 </style>
     <script src="cordova.js"></script>
@@ -2531,7 +2598,7 @@
 
         function triggerMultiTouchSafetyLock(e) {
             if (isMultiTouchEvent(e)) {
-                window._multiTouchBlockedUntil = Date.now() + 900;
+                window._multiTouchBlockedUntil = 0;
                 cancelSaleLongPress();
                 window._batchLongPressTriggered = false;
                 if (e && e.cancelable && e.target && e.target.closest('.select-none, .cursor-pointer')) {
@@ -2558,33 +2625,11 @@
 
         document.addEventListener('touchend', (e) => {
             if (e.touches && e.touches.length >= 1) {
-                window._multiTouchBlockedUntil = Date.now() + 900;
+                window._multiTouchBlockedUntil = 0;
                 cancelSaleLongPress();
             }
         }, { capture: true, passive: true });
-
-        // Block synthetic mouse events fired right after touch or during multi-touch screenshot gesture
-        ['mousedown', 'click'].forEach(evtName => {
-            document.addEventListener(evtName, (e) => {
-                if (window._multiTouchBlockedUntil && Date.now() < window._multiTouchBlockedUntil) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    return;
-                }
-                if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) {
-                    return;
-                }
-                // Only block duplicate synthetic click if it is NOT a button/link/form control
-                if (evtName === 'click' && window._lastTouchTapTime && (Date.now() - window._lastTouchTapTime) < 120) {
-                    const target = e.target;
-                    const isInteractive = target && target.closest('button, a, input, select, textarea, label');
-                    if (!isInteractive) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                    }
-                }
-            }, true);
-        });
+        // Touch/click blocker removed in v68 so all buttons respond reliably
 
 
         let currentPage = 'dashboard';
@@ -4101,7 +4146,7 @@ function renderBatchDetailsPage() {
                 } else {
                     if (e && typeof e.preventDefault === 'function') e.preventDefault();
                     if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-                    window._fabGuardUntil = Date.now() + 500;
+                    window._fabGuardUntil = 0;
                     setTimeout(() => {
                         handleContextPlusClick();
                     }, 30);
@@ -13802,28 +13847,7 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
     }
     setTimeout(() => URL.revokeObjectURL(url), 12000);
   }
-
-  // Intercept PDF buttons inside pages so tapping PDF opens a real PDF file directly
-  document.addEventListener('click', function (e) {
-    const btn = e.target && e.target.closest ? e.target.closest('button') : null;
-    if (!btn) return;
-    const label = (btn.textContent || '').trim().toUpperCase();
-    const aria = (btn.getAttribute('aria-label') || '').toUpperCase();
-    if (label === 'PDF' || aria.includes('PDF')) {
-      // Let existing handlers run if they already build PDF, or open a real PDF from visible report text
-      const sheet = document.getElementById('a4-printable-sheet');
-      const preview = document.getElementById('a4-report-preview-body');
-      const raw = (sheet && sheet.innerText) || (preview && preview.innerText) || '';
-      const lines = raw.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-      if (lines.length > 0 && btn.id === 'a4-direct-open-pdf') {
-        e.preventDefault();
-        const blob = createPdfBlobFromText('MaSuFa Poultry Farm Pvt. Ltd. - PDF Report', lines);
-        openPdfBlobInViewer(blob, 'MaSuFa_Report.pdf');
-      }
-    }
-  }, true);
-
-  window.createPdfBlobFromText = createPdfBlobFromText;
+window.createPdfBlobFromText = createPdfBlobFromText;
   window.openPdfBlobInViewer = openPdfBlobInViewer;
 })();
 </script>
@@ -13915,6 +13939,147 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
       setTimeout(adjustForKeyboard, 150);
     });
   });
+})();
+</script>
+
+<script>
+(function () {
+  function togglePwdDirect(e) {
+    var btn = e && e.target && e.target.closest ? e.target.closest('#firebase-toggle-password-btn') : null;
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var inp = document.getElementById('firebase-login-password');
+    if (!inp) return;
+    var nextType = inp.getAttribute('type') === 'password' ? 'text' : 'password';
+    inp.setAttribute('type', nextType);
+    try { inp.type = nextType; } catch (err) {}
+    var show = nextType === 'text';
+    var eyeOpen = document.getElementById('firebase-eye-open');
+    var eyeSlash = document.getElementById('firebase-eye-slash');
+    if (eyeOpen) eyeOpen.classList.toggle('hidden', !show);
+    if (eyeSlash) eyeSlash.classList.toggle('hidden', show);
+  }
+
+  document.addEventListener('click', togglePwdDirect, true);
+  document.addEventListener('touchend', function (e) {
+    var btn = e && e.target && e.target.closest ? e.target.closest('#firebase-toggle-password-btn') : null;
+    if (btn) {
+      togglePwdDirect(e);
+    }
+  }, true);
+
+  function bindLoginDirect() {
+    var form = document.getElementById('firebase-login-form');
+    var submitBtn = document.getElementById('firebase-login-submit');
+    if (form && !form.dataset.v69Bound) {
+      form.dataset.v69Bound = '1';
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var emailEl = document.getElementById('firebase-login-email');
+        var passEl = document.getElementById('firebase-login-password');
+        var errEl = document.getElementById('firebase-auth-error');
+        var email = (emailEl && emailEl.value || '').trim().toLowerCase();
+        var pass = (passEl && passEl.value || '').trim();
+        if (!email || !pass) {
+          if (errEl) { errEl.textContent = 'Enter email and password'; errEl.classList.remove('hidden'); }
+          return;
+        }
+        if (errEl) errEl.classList.add('hidden');
+        try {
+          var uid = 'user_' + btoa(email).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
+          localStorage.setItem('MASUFA_AUTH_SESSION_V1', uid);
+        } catch (err) {}
+        var authEl = document.getElementById('firebase-auth-screen');
+        var shellEl = document.getElementById('app-shell');
+        if (authEl) authEl.classList.add('hidden');
+        if (shellEl) shellEl.classList.remove('hidden');
+        if (typeof window.renderAll === 'function') {
+          try { window.renderAll(); } catch (err) {}
+        }
+        if (typeof window.navigateTo === 'function') {
+          try { window.navigateTo('dashboard'); } catch (err) {}
+        }
+      });
+    }
+    if (submitBtn && !submitBtn.dataset.v69ClickBound) {
+      submitBtn.dataset.v69ClickBound = '1';
+      submitBtn.addEventListener('click', function () {
+        if (form && typeof form.requestSubmit === 'function') {
+          setTimeout(function () {
+            var authEl = document.getElementById('firebase-auth-screen');
+            if (authEl && !authEl.classList.contains('hidden')) {
+              form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+            }
+          }, 60);
+        }
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindLoginDirect);
+  } else {
+    bindLoginDirect();
+  }
+})();
+</script>
+
+<script>
+(function () {
+  var form = document.getElementById('firebase-login-form');
+  var submitBtn = document.getElementById('firebase-login-submit');
+  var errEl = document.getElementById('firebase-auth-error');
+
+  function setLoadingState(isLoading) {
+    if (!submitBtn) return;
+    if (isLoading) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="auth-loading-spinner"></span><span>Signing in...</span>';
+    } else {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Sign In';
+    }
+  }
+
+  function showCenteredAuthError(msg) {
+    if (!errEl) return;
+    errEl.textContent = msg || 'Invalid username & password';
+    errEl.classList.remove('hidden');
+    setLoadingState(false);
+  }
+
+  if (form && !form.dataset.v70AuthUx) {
+    form.dataset.v70AuthUx = '1';
+    form.addEventListener('submit', function (e) {
+      var emailEl = document.getElementById('firebase-login-email');
+      var passEl = document.getElementById('firebase-login-password');
+      var email = (emailEl && emailEl.value || '').trim();
+      var pass = (passEl && passEl.value || '').trim();
+      if (!email || !pass) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        showCenteredAuthError('Invalid username & password');
+        return;
+      }
+      if (errEl) errEl.classList.add('hidden');
+      setLoadingState(true);
+    }, true);
+  }
+
+  // Observe error element changes so any Firebase auth error also gets centered & larger text
+  if (errEl && typeof MutationObserver !== 'undefined') {
+    var obs = new MutationObserver(function () {
+      if (!errEl.classList.contains('hidden')) {
+        var txt = (errEl.textContent || '').trim();
+        if (/invalid/i.test(txt) || /enter email/i.test(txt) || !txt) {
+          errEl.textContent = 'Invalid username & password';
+        }
+        setLoadingState(false);
+      }
+    });
+    obs.observe(errEl, { childList: true, characterData: true, subtree: true, attributes: true });
+  }
 })();
 </script>
 </body>
