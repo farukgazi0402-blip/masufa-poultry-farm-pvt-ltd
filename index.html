@@ -524,6 +524,24 @@
             pointer-events: none;
             z-index: -1;
         }
+
+        #firebase-auth-error:not(.hidden) {
+            display: block !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+            color: #dc2626 !important;
+            font-size: 14.5px !important;
+            font-weight: 800 !important;
+            text-align: center !important;
+            margin: 10px auto 4px auto !important;
+            padding: 9px 14px !important;
+            border-radius: 12px !important;
+            background: #fef2f2 !important;
+            border: 1px solid #fecaca !important;
+        }
+        #firebase-auth-error.hidden {
+            display: none !important;
+        }
 </style>
     <script src="cordova.js"></script>
 </head>
@@ -14262,6 +14280,7 @@ window.createPdfBlobFromText = createPdfBlobFromText;
           await pushCloudSnapshotNow(window.getErpDataSnapshot());
         }
       } catch (err) {}
+      explicitSignOut = true;
       try {
         await signOut(auth);
       } catch (err) {}
@@ -14273,12 +14292,33 @@ window.createPdfBlobFromText = createPdfBlobFromText;
     }, true);
   }
 
+  let authReadyOnce = false;
+  let explicitSignOut = false;
+
   onAuthStateChanged(auth, async function (user) {
     if (!user) {
+      if (explicitSignOut) {
+        explicitSignOut = false;
+        activeUser = null;
+        showAuthScreen();
+        return;
+      }
+      // Guard against transient null auth state during WebView/APK reload
+      var savedUid = "";
+      try { savedUid = localStorage.getItem("MASUFA_AUTH_SESSION_V1") || ""; } catch (e) {}
+      if (!authReadyOnce && savedUid) {
+        setTimeout(function () {
+          if (!auth.currentUser && !activeUser) {
+            showAuthScreen();
+          }
+        }, 2500);
+        return;
+      }
       activeUser = null;
       showAuthScreen();
       return;
     }
+    authReadyOnce = true;
 
     activeUser = user;
     try {
@@ -14450,6 +14490,70 @@ window.createPdfBlobFromText = createPdfBlobFromText;
     '#firebase-auth-screen.hidden { display: none !important; pointer-events: none !important; }' +
     '#app-shell.hidden { display: none !important; pointer-events: none !important; }';
   document.head.appendChild(styleFix);
+})();
+</script>
+
+<script>
+(function () {
+  function setLoginButtonIdle() {
+    var btn = document.getElementById('firebase-login-submit');
+    if (!btn) return;
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.innerHTML = 'Sign In';
+  }
+
+  function showInvalidCredsError() {
+    var errEl = document.getElementById('firebase-auth-error');
+    var authScreen = document.getElementById('firebase-auth-screen');
+    var appShell = document.getElementById('app-shell');
+    if (appShell) appShell.classList.add('hidden');
+    if (authScreen) authScreen.classList.remove('hidden');
+    if (errEl) {
+      errEl.textContent = 'Invalid username & password';
+      errEl.classList.remove('hidden');
+      errEl.style.display = 'block';
+    }
+    setLoginButtonIdle();
+  }
+
+  // Expose helper for any auth handler
+  window.showFirebaseInvalidCredentials = showInvalidCredsError;
+  window.resetFirebaseLoginButton = setLoginButtonIdle;
+
+  // Bind eye toggle cleanly
+  var eyeBtn = document.getElementById('firebase-toggle-password-btn');
+  if (eyeBtn && !eyeBtn.dataset.fixedEyeBound) {
+    eyeBtn.dataset.fixedEyeBound = '1';
+    eyeBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var inp = document.getElementById('firebase-login-password');
+      var openIcon = document.getElementById('firebase-eye-open');
+      var slashIcon = document.getElementById('firebase-eye-slash');
+      if (!inp) return;
+      var show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      if (openIcon) openIcon.classList.toggle('hidden', !show);
+      if (slashIcon) slashIcon.classList.toggle('hidden', show);
+    }, true);
+  }
+
+  // Safety net: if form submission fails or stalls for > 12s, restore button & show error
+  var form = document.getElementById('firebase-login-form');
+  if (form && !form.dataset.safetyWatchBound) {
+    form.dataset.safetyWatchBound = '1';
+    form.addEventListener('submit', function () {
+      clearTimeout(window._authWatchTimer);
+      window._authWatchTimer = setTimeout(function () {
+        var appShell = document.getElementById('app-shell');
+        var isLoggedIn = appShell && !appShell.classList.contains('hidden');
+        if (!isLoggedIn) {
+          showInvalidCredsError();
+        }
+      }, 12000);
+    }, false);
+  }
 })();
 </script>
 </body>
