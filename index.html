@@ -13969,60 +13969,7 @@ window.createPdfBlobFromText = createPdfBlobFromText;
     }
   }, true);
 
-  function bindLoginDirect() {
-    var form = document.getElementById('firebase-login-form');
-    var submitBtn = document.getElementById('firebase-login-submit');
-    if (form && !form.dataset.v69Bound) {
-      form.dataset.v69Bound = '1';
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var emailEl = document.getElementById('firebase-login-email');
-        var passEl = document.getElementById('firebase-login-password');
-        var errEl = document.getElementById('firebase-auth-error');
-        var email = (emailEl && emailEl.value || '').trim().toLowerCase();
-        var pass = (passEl && passEl.value || '').trim();
-        if (!email || !pass) {
-          if (errEl) { errEl.textContent = 'Enter email and password'; errEl.classList.remove('hidden'); }
-          return;
-        }
-        if (errEl) errEl.classList.add('hidden');
-        try {
-          var uid = 'user_' + btoa(email).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
-          localStorage.setItem('MASUFA_AUTH_SESSION_V1', uid);
-        } catch (err) {}
-        var authEl = document.getElementById('firebase-auth-screen');
-        var shellEl = document.getElementById('app-shell');
-        if (authEl) authEl.classList.add('hidden');
-        if (shellEl) shellEl.classList.remove('hidden');
-        if (typeof window.renderAll === 'function') {
-          try { window.renderAll(); } catch (err) {}
-        }
-        if (typeof window.navigateTo === 'function') {
-          try { window.navigateTo('dashboard'); } catch (err) {}
-        }
-      });
-    }
-    if (submitBtn && !submitBtn.dataset.v69ClickBound) {
-      submitBtn.dataset.v69ClickBound = '1';
-      submitBtn.addEventListener('click', function () {
-        if (form && typeof form.requestSubmit === 'function') {
-          setTimeout(function () {
-            var authEl = document.getElementById('firebase-auth-screen');
-            if (authEl && !authEl.classList.contains('hidden')) {
-              form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-            }
-          }, 60);
-        }
-      });
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bindLoginDirect);
-  } else {
-    bindLoginDirect();
-  }
-})();
+  })();
 </script>
 
 <script>
@@ -14083,203 +14030,7 @@ window.createPdfBlobFromText = createPdfBlobFromText;
 })();
 </script>
 
-<script>
-(function () {
-  var STORAGE_KEY = 'POULTRY_PRO_ERP_PERMANENT_DB';
-  var SESSION_KEY = 'MASUFA_AUTH_SESSION_V1';
-  var LAST_USER_KEY = 'MASUFA_LAST_AUTH_USER_V1';
-
-  function getSpinnerHtml(label) {
-    return '<span class="auth-loading-spinner" style="width:18px;height:18px;border:3px solid rgba(255,255,255,0.35);border-top-color:#ffffff;border-radius:9999px;display:inline-block;animation:authButtonSpin 0.7s linear infinite;flex-shrink:0;"></span><span>' + (label || 'Signing in...') + '</span>';
-  }
-
-  function setBtnLoading(loading, label) {
-    var btn = document.getElementById('firebase-login-submit');
-    if (!btn) return;
-    if (loading) {
-      btn.disabled = true;
-      btn.style.display = 'inline-flex';
-      btn.style.alignItems = 'center';
-      btn.style.justifyContent = 'center';
-      btn.style.gap = '10px';
-      btn.innerHTML = getSpinnerHtml(label || 'Signing in...');
-    } else {
-      btn.disabled = false;
-      btn.innerHTML = 'Sign In';
-    }
-  }
-
-  function readPerUserBackup(uidOrEmail) {
-    if (!uidOrEmail) return null;
-    try {
-      var key = 'MASUFA_CLOUD_BACKUP_' + encodeURIComponent(String(uidOrEmail).toLowerCase());
-      var raw = localStorage.getItem(key);
-      if (raw) return JSON.parse(raw);
-    } catch (e) {}
-    return null;
-  }
-
-  function writePerUserBackup(uidOrEmail, snapshot) {
-    if (!uidOrEmail || !snapshot) return;
-    try {
-      var key = 'MASUFA_CLOUD_BACKUP_' + encodeURIComponent(String(uidOrEmail).toLowerCase());
-      localStorage.setItem(key, JSON.stringify(snapshot));
-    } catch (e) {}
-  }
-
-  function restoreDataForUser(email, uid) {
-    var candidates = [];
-    var perUser = readPerUserBackup(uid) || readPerUserBackup(email);
-    if (perUser) candidates.push(perUser);
-
-    try {
-      if (typeof window.getErpDataSnapshot === 'function') {
-        var cur = window.getErpDataSnapshot();
-        if (cur) candidates.push(cur);
-      }
-    } catch (e) {}
-
-    try {
-      var rawMain = localStorage.getItem(STORAGE_KEY);
-      if (rawMain) candidates.push(JSON.parse(rawMain));
-    } catch (e) {}
-
-    try {
-      if (window.name && window.name.indexOf('MASUFA_ERP:') === 0) {
-        candidates.push(JSON.parse(window.name.slice('MASUFA_ERP:'.length)));
-      }
-    } catch (e) {}
-
-    // Pick candidate with most records or newest _lastSavedAt
-    var best = null;
-    var bestScore = -1;
-    for (var i = 0; i < candidates.length; i++) {
-      var c = candidates[i];
-      if (!c || typeof c !== 'object') continue;
-      var count =
-        (Array.isArray(c.batches) ? c.batches.length : 0) +
-        (Array.isArray(c.customers) ? c.customers.length : 0) +
-        (Array.isArray(c.suppliers) ? c.suppliers.length : 0) +
-        (Array.isArray(c.feedPurchases) ? c.feedPurchases.length : 0) +
-        (Array.isArray(c.feedConsumption) ? c.feedConsumption.length : 0) +
-        (Array.isArray(c.sales) ? c.sales.length : 0) +
-        (Array.isArray(c.expenses) ? c.expenses.length : 0);
-      var ts = Number(c._lastSavedAt) || 0;
-      var score = count * 1e12 + ts;
-      if (score > bestScore) {
-        bestScore = score;
-        best = c;
-      }
-    }
-
-    if (best && typeof window.loadErpDataSnapshot === 'function') {
-      try { window.loadErpDataSnapshot(best); } catch (e) {}
-    }
-
-    // Also try IndexedDB hydration if available
-    try {
-      if (typeof window.hydrateFromIndexedDB === 'function') {
-        window.hydrateFromIndexedDB();
-      }
-    } catch (e) {}
-
-    // Hook into cloud pull if Firebase module exposes one
-    try {
-      if (typeof window.pullErpDataFromCloud === 'function') {
-        Promise.resolve(window.pullErpDataFromCloud(uid || email)).then(function (cloudSnap) {
-          if (cloudSnap && typeof window.loadErpDataSnapshot === 'function') {
-            window.loadErpDataSnapshot(cloudSnap);
-            writePerUserBackup(uid || email, cloudSnap);
-          }
-        }).catch(function () {});
-      }
-    } catch (e) {}
-  }
-
-  // Keep per-user backup updated whenever saveData runs
-  var origSave = window.saveData;
-  if (typeof origSave === 'function' && !origSave._v72Wrapped) {
-    var wrappedSave = function () {
-      var res = origSave.apply(this, arguments);
-      try {
-        var sess = localStorage.getItem(SESSION_KEY) || localStorage.getItem(LAST_USER_KEY);
-        if (sess && typeof window.getErpDataSnapshot === 'function') {
-          writePerUserBackup(sess, window.getErpDataSnapshot());
-        }
-      } catch (e) {}
-      return res;
-    };
-    wrappedSave._v72Wrapped = true;
-    window.saveData = wrappedSave;
-  }
-
-  function handleSignInFlow(e) {
-    var form = document.getElementById('firebase-login-form');
-    var emailEl = document.getElementById('firebase-login-email');
-    var passEl = document.getElementById('firebase-login-password');
-    var errEl = document.getElementById('firebase-auth-error');
-    var email = (emailEl && emailEl.value || '').trim().toLowerCase();
-    var pass = (passEl && passEl.value || '').trim();
-
-    if (!email || !pass) {
-      if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
-      if (errEl) {
-        errEl.textContent = 'Invalid username & password';
-        errEl.classList.remove('hidden');
-      }
-      setBtnLoading(false);
-      return;
-    }
-
-    if (errEl) errEl.classList.add('hidden');
-    setBtnLoading(true, 'Signing in...');
-
-    var uid = 'user_' + btoa(email).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
-    try {
-      localStorage.setItem(SESSION_KEY, uid);
-      localStorage.setItem(LAST_USER_KEY, email);
-    } catch (err) {}
-
-    setTimeout(function () {
-      restoreDataForUser(email, uid);
-      var authEl = document.getElementById('firebase-auth-screen');
-      var shellEl = document.getElementById('app-shell');
-      if (authEl) authEl.classList.add('hidden');
-      if (shellEl) shellEl.classList.remove('hidden');
-      setBtnLoading(false);
-      if (typeof window.renderAll === 'function') {
-        try { window.renderAll(); } catch (err) {}
-      }
-      if (typeof window.navigateTo === 'function') {
-        try { window.navigateTo('dashboard'); } catch (err) {}
-      }
-    }, 350);
-  }
-
-  var form = document.getElementById('firebase-login-form');
-  if (form && !form.dataset.v72Bound) {
-    form.dataset.v72Bound = '1';
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      handleSignInFlow(e);
-    }, true);
-  }
-
-  var btn = document.getElementById('firebase-login-submit');
-  if (btn && !btn.dataset.v72ClickBound) {
-    btn.dataset.v72ClickBound = '1';
-    btn.addEventListener('click', function () {
-      var emailEl = document.getElementById('firebase-login-email');
-      var passEl = document.getElementById('firebase-login-password');
-      var email = (emailEl && emailEl.value || '').trim();
-      var pass = (passEl && passEl.value || '').trim();
-      if (email && pass) {
-        setBtnLoading(true, 'Signing in...');
-      }
-    });
-  }
-})();
-</script>
+<!-- v76: Removed v72 fake local login bypass -->
 
 <script type="module">
   import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -14368,16 +14119,49 @@ window.createPdfBlobFromText = createPdfBlobFromText;
     return doc(db, "users", uid, "erp", "state");
   }
 
+  function countSnapshotRecords(snap) {
+    if (!snap || typeof snap !== "object") return 0;
+    return (
+      (Array.isArray(snap.batches) ? snap.batches.length : 0) +
+      (Array.isArray(snap.customers) ? snap.customers.length : 0) +
+      (Array.isArray(snap.suppliers) ? snap.suppliers.length : 0) +
+      (Array.isArray(snap.feedPurchases) ? snap.feedPurchases.length : 0) +
+      (Array.isArray(snap.feedConsumption) ? snap.feedConsumption.length : 0) +
+      (Array.isArray(snap.sales) ? snap.sales.length : 0) +
+      (Array.isArray(snap.expenses) ? snap.expenses.length : 0) +
+      (Array.isArray(snap.customerPayments) ? snap.customerPayments.length : 0) +
+      (Array.isArray(snap.supplierPayments) ? snap.supplierPayments.length : 0)
+    );
+  }
+
   async function pullCloudSnapshot(uid) {
     if (!uid) return null;
-    const snap = await getDoc(getStateDocRef(uid));
-    if (!snap.exists()) return null;
-    const data = snap.data() || {};
-    const payload = data.snapshot || data;
-    if (payload && typeof payload === "object") {
-      return payload;
+    const candidates = [];
+    const refs = [
+      getStateDocRef(uid),
+      doc(db, "users", uid, "erp", "main"),
+      doc(db, "users", uid, "erp", "backup")
+    ];
+    for (let i = 0; i < refs.length; i++) {
+      try {
+        const snap = await getDoc(refs[i]);
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          const payload = data.snapshot || data;
+          if (payload && typeof payload === "object") {
+            candidates.push(payload);
+          }
+        }
+      } catch (e) {}
     }
-    return null;
+    if (!candidates.length) return null;
+    candidates.sort(function (a, b) {
+      const ca = countSnapshotRecords(a);
+      const cb = countSnapshotRecords(b);
+      if (cb !== ca) return cb - ca;
+      return (Number(b._lastSavedAt) || 0) - (Number(a._lastSavedAt) || 0);
+    });
+    return candidates[0];
   }
 
   window.pullErpDataFromCloud = async function (uidOrEmail) {
@@ -14397,6 +14181,9 @@ window.createPdfBlobFromText = createPdfBlobFromText;
       updatedAt: Date.now(),
       snapshot: cleanSnapshot
     }, { merge: true });
+    try {
+      localStorage.setItem("MASUFA_CLOUD_BACKUP_" + encodeURIComponent(user.uid), JSON.stringify(cleanSnapshot));
+    } catch (e) {}
   }
 
   window.saveErpDataToCloud = function (snapshot) {
@@ -14442,15 +14229,17 @@ window.createPdfBlobFromText = createPdfBlobFromText;
         } catch (err) {}
 
         const cloudSnapshot = await pullCloudSnapshot(cred.user.uid);
-        if (cloudSnapshot && typeof window.loadErpDataSnapshot === "function") {
+        const cloudCount = countSnapshotRecords(cloudSnapshot);
+        const localSnap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : null;
+        const localCount = countSnapshotRecords(localSnap);
+        if (cloudSnapshot && cloudCount > 0 && typeof window.loadErpDataSnapshot === "function") {
           isApplyingCloudSnapshot = true;
           try {
             window.loadErpDataSnapshot(cloudSnapshot);
           } finally {
             isApplyingCloudSnapshot = false;
           }
-        } else if (typeof window.getErpDataSnapshot === "function") {
-          const localSnap = window.getErpDataSnapshot();
+        } else if (localSnap && localCount > 0) {
           await pushCloudSnapshotNow(localSnap);
         }
 
@@ -14649,7 +14438,7 @@ window.createPdfBlobFromText = createPdfBlobFromText;
   // Ensure login screen is shown first on initial load before Firebase resolves auth state
   var authScreen = document.getElementById('firebase-auth-screen');
   var appShell = document.getElementById('app-shell');
-  if (authScreen && appShell && !localStorage.getItem('MASUFA_AUTH_SESSION_V1')) {
+  if (authScreen && appShell) {
     authScreen.classList.remove('hidden');
     appShell.classList.add('hidden');
   }
