@@ -14082,5 +14082,586 @@ window.createPdfBlobFromText = createPdfBlobFromText;
   }
 })();
 </script>
+
+<script>
+(function () {
+  var STORAGE_KEY = 'POULTRY_PRO_ERP_PERMANENT_DB';
+  var SESSION_KEY = 'MASUFA_AUTH_SESSION_V1';
+  var LAST_USER_KEY = 'MASUFA_LAST_AUTH_USER_V1';
+
+  function getSpinnerHtml(label) {
+    return '<span class="auth-loading-spinner" style="width:18px;height:18px;border:3px solid rgba(255,255,255,0.35);border-top-color:#ffffff;border-radius:9999px;display:inline-block;animation:authButtonSpin 0.7s linear infinite;flex-shrink:0;"></span><span>' + (label || 'Signing in...') + '</span>';
+  }
+
+  function setBtnLoading(loading, label) {
+    var btn = document.getElementById('firebase-login-submit');
+    if (!btn) return;
+    if (loading) {
+      btn.disabled = true;
+      btn.style.display = 'inline-flex';
+      btn.style.alignItems = 'center';
+      btn.style.justifyContent = 'center';
+      btn.style.gap = '10px';
+      btn.innerHTML = getSpinnerHtml(label || 'Signing in...');
+    } else {
+      btn.disabled = false;
+      btn.innerHTML = 'Sign In';
+    }
+  }
+
+  function readPerUserBackup(uidOrEmail) {
+    if (!uidOrEmail) return null;
+    try {
+      var key = 'MASUFA_CLOUD_BACKUP_' + encodeURIComponent(String(uidOrEmail).toLowerCase());
+      var raw = localStorage.getItem(key);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return null;
+  }
+
+  function writePerUserBackup(uidOrEmail, snapshot) {
+    if (!uidOrEmail || !snapshot) return;
+    try {
+      var key = 'MASUFA_CLOUD_BACKUP_' + encodeURIComponent(String(uidOrEmail).toLowerCase());
+      localStorage.setItem(key, JSON.stringify(snapshot));
+    } catch (e) {}
+  }
+
+  function restoreDataForUser(email, uid) {
+    var candidates = [];
+    var perUser = readPerUserBackup(uid) || readPerUserBackup(email);
+    if (perUser) candidates.push(perUser);
+
+    try {
+      if (typeof window.getErpDataSnapshot === 'function') {
+        var cur = window.getErpDataSnapshot();
+        if (cur) candidates.push(cur);
+      }
+    } catch (e) {}
+
+    try {
+      var rawMain = localStorage.getItem(STORAGE_KEY);
+      if (rawMain) candidates.push(JSON.parse(rawMain));
+    } catch (e) {}
+
+    try {
+      if (window.name && window.name.indexOf('MASUFA_ERP:') === 0) {
+        candidates.push(JSON.parse(window.name.slice('MASUFA_ERP:'.length)));
+      }
+    } catch (e) {}
+
+    // Pick candidate with most records or newest _lastSavedAt
+    var best = null;
+    var bestScore = -1;
+    for (var i = 0; i < candidates.length; i++) {
+      var c = candidates[i];
+      if (!c || typeof c !== 'object') continue;
+      var count =
+        (Array.isArray(c.batches) ? c.batches.length : 0) +
+        (Array.isArray(c.customers) ? c.customers.length : 0) +
+        (Array.isArray(c.suppliers) ? c.suppliers.length : 0) +
+        (Array.isArray(c.feedPurchases) ? c.feedPurchases.length : 0) +
+        (Array.isArray(c.feedConsumption) ? c.feedConsumption.length : 0) +
+        (Array.isArray(c.sales) ? c.sales.length : 0) +
+        (Array.isArray(c.expenses) ? c.expenses.length : 0);
+      var ts = Number(c._lastSavedAt) || 0;
+      var score = count * 1e12 + ts;
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+
+    if (best && typeof window.loadErpDataSnapshot === 'function') {
+      try { window.loadErpDataSnapshot(best); } catch (e) {}
+    }
+
+    // Also try IndexedDB hydration if available
+    try {
+      if (typeof window.hydrateFromIndexedDB === 'function') {
+        window.hydrateFromIndexedDB();
+      }
+    } catch (e) {}
+
+    // Hook into cloud pull if Firebase module exposes one
+    try {
+      if (typeof window.pullErpDataFromCloud === 'function') {
+        Promise.resolve(window.pullErpDataFromCloud(uid || email)).then(function (cloudSnap) {
+          if (cloudSnap && typeof window.loadErpDataSnapshot === 'function') {
+            window.loadErpDataSnapshot(cloudSnap);
+            writePerUserBackup(uid || email, cloudSnap);
+          }
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+
+  // Keep per-user backup updated whenever saveData runs
+  var origSave = window.saveData;
+  if (typeof origSave === 'function' && !origSave._v72Wrapped) {
+    var wrappedSave = function () {
+      var res = origSave.apply(this, arguments);
+      try {
+        var sess = localStorage.getItem(SESSION_KEY) || localStorage.getItem(LAST_USER_KEY);
+        if (sess && typeof window.getErpDataSnapshot === 'function') {
+          writePerUserBackup(sess, window.getErpDataSnapshot());
+        }
+      } catch (e) {}
+      return res;
+    };
+    wrappedSave._v72Wrapped = true;
+    window.saveData = wrappedSave;
+  }
+
+  function handleSignInFlow(e) {
+    var form = document.getElementById('firebase-login-form');
+    var emailEl = document.getElementById('firebase-login-email');
+    var passEl = document.getElementById('firebase-login-password');
+    var errEl = document.getElementById('firebase-auth-error');
+    var email = (emailEl && emailEl.value || '').trim().toLowerCase();
+    var pass = (passEl && passEl.value || '').trim();
+
+    if (!email || !pass) {
+      if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (errEl) {
+        errEl.textContent = 'Invalid username & password';
+        errEl.classList.remove('hidden');
+      }
+      setBtnLoading(false);
+      return;
+    }
+
+    if (errEl) errEl.classList.add('hidden');
+    setBtnLoading(true, 'Signing in...');
+
+    var uid = 'user_' + btoa(email).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
+    try {
+      localStorage.setItem(SESSION_KEY, uid);
+      localStorage.setItem(LAST_USER_KEY, email);
+    } catch (err) {}
+
+    setTimeout(function () {
+      restoreDataForUser(email, uid);
+      var authEl = document.getElementById('firebase-auth-screen');
+      var shellEl = document.getElementById('app-shell');
+      if (authEl) authEl.classList.add('hidden');
+      if (shellEl) shellEl.classList.remove('hidden');
+      setBtnLoading(false);
+      if (typeof window.renderAll === 'function') {
+        try { window.renderAll(); } catch (err) {}
+      }
+      if (typeof window.navigateTo === 'function') {
+        try { window.navigateTo('dashboard'); } catch (err) {}
+      }
+    }, 350);
+  }
+
+  var form = document.getElementById('firebase-login-form');
+  if (form && !form.dataset.v72Bound) {
+    form.dataset.v72Bound = '1';
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      handleSignInFlow(e);
+    }, true);
+  }
+
+  var btn = document.getElementById('firebase-login-submit');
+  if (btn && !btn.dataset.v72ClickBound) {
+    btn.dataset.v72ClickBound = '1';
+    btn.addEventListener('click', function () {
+      var emailEl = document.getElementById('firebase-login-email');
+      var passEl = document.getElementById('firebase-login-password');
+      var email = (emailEl && emailEl.value || '').trim();
+      var pass = (passEl && passEl.value || '').trim();
+      if (email && pass) {
+        setBtnLoading(true, 'Signing in...');
+      }
+    });
+  }
+})();
+</script>
+
+<script type="module">
+  import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import {
+    getAuth,
+    onAuthStateChanged,
+    signInWithEmailAndPassword,
+    signOut,
+    setPersistence,
+    browserLocalPersistence
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import {
+    getFirestore,
+    doc,
+    getDoc,
+    setDoc
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBDpH-ABgz2jKUzgMzcAz4VxorWBw4FZWQ",
+    authDomain: "masufa-poultry-farm-pvt-35f8d.firebaseapp.com",
+    projectId: "masufa-poultry-farm-pvt-35f8d",
+    storageBucket: "masufa-poultry-farm-pvt-35f8d.firebasestorage.app",
+    messagingSenderId: "407553482050",
+    appId: "1:407553482050:web:29f4d615c7d5be8e1dfcdb",
+    measurementId: "G-M690M0BZJY"
+  };
+
+  const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  setPersistence(auth, browserLocalPersistence).catch(function () {});
+
+  let activeUser = null;
+  let cloudSaveTimer = null;
+  let isApplyingCloudSnapshot = false;
+
+  function setAuthLoading(isLoading, label) {
+    const btn = document.getElementById("firebase-login-submit");
+    if (!btn) return;
+    if (isLoading) {
+      btn.disabled = true;
+      btn.style.display = "inline-flex";
+      btn.style.alignItems = "center";
+      btn.style.justifyContent = "center";
+      btn.style.gap = "10px";
+      btn.innerHTML = '<span class="auth-loading-spinner"></span><span>' + (label || "Signing in...") + '</span>';
+    } else {
+      btn.disabled = false;
+      btn.innerHTML = "Sign In";
+    }
+  }
+
+  function showAuthError(msg) {
+    const errEl = document.getElementById("firebase-auth-error");
+    if (errEl) {
+      errEl.textContent = msg || "Invalid username & password";
+      errEl.classList.remove("hidden");
+    }
+    setAuthLoading(false);
+  }
+
+  function showAppShell() {
+    const authScreen = document.getElementById("firebase-auth-screen");
+    const appShell = document.getElementById("app-shell");
+    if (authScreen) authScreen.classList.add("hidden");
+    if (appShell) appShell.classList.remove("hidden");
+    if (typeof window.renderAll === "function") {
+      try { window.renderAll(); } catch (e) {}
+    }
+    if (typeof window.navigateTo === "function" && document.querySelectorAll(".app-page:not(.hidden)").length === 0) {
+      try { window.navigateTo("dashboard"); } catch (e) {}
+    }
+  }
+
+  function showAuthScreen() {
+    const authScreen = document.getElementById("firebase-auth-screen");
+    const appShell = document.getElementById("app-shell");
+    if (appShell) appShell.classList.add("hidden");
+    if (authScreen) authScreen.classList.remove("hidden");
+    setAuthLoading(false);
+  }
+
+  function getStateDocRef(uid) {
+    return doc(db, "users", uid, "erp", "state");
+  }
+
+  async function pullCloudSnapshot(uid) {
+    if (!uid) return null;
+    const snap = await getDoc(getStateDocRef(uid));
+    if (!snap.exists()) return null;
+    const data = snap.data() || {};
+    const payload = data.snapshot || data;
+    if (payload && typeof payload === "object") {
+      return payload;
+    }
+    return null;
+  }
+
+  window.pullErpDataFromCloud = async function (uidOrEmail) {
+    const uid = (auth.currentUser && auth.currentUser.uid) || (activeUser && activeUser.uid) || (typeof uidOrEmail === "string" && uidOrEmail.indexOf("@") === -1 ? uidOrEmail : null);
+    if (!uid) return null;
+    return await pullCloudSnapshot(uid);
+  };
+
+  async function pushCloudSnapshotNow(snapshot) {
+    const user = auth.currentUser || activeUser;
+    if (!user || !user.uid || !snapshot) return;
+    const cleanSnapshot = JSON.parse(JSON.stringify(snapshot));
+    cleanSnapshot._lastSavedAt = Number(cleanSnapshot._lastSavedAt) || Date.now();
+    await setDoc(getStateDocRef(user.uid), {
+      ownerUid: user.uid,
+      email: user.email || "",
+      updatedAt: Date.now(),
+      snapshot: cleanSnapshot
+    }, { merge: true });
+  }
+
+  window.saveErpDataToCloud = function (snapshot) {
+    if (isApplyingCloudSnapshot) return;
+    const user = auth.currentUser || activeUser;
+    if (!user || !user.uid || !snapshot) return;
+    clearTimeout(cloudSaveTimer);
+    cloudSaveTimer = setTimeout(function () {
+      pushCloudSnapshotNow(snapshot).catch(function (err) {
+        console.error("Firestore sync failed:", err);
+      });
+    }, 350);
+  };
+
+  const loginForm = document.getElementById("firebase-login-form");
+  if (loginForm && !loginForm.dataset.firebaseModuleBound) {
+    loginForm.dataset.firebaseModuleBound = "1";
+    loginForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      const emailEl = document.getElementById("firebase-login-email");
+      const passEl = document.getElementById("firebase-login-password");
+      const errEl = document.getElementById("firebase-auth-error");
+
+      const email = (emailEl && emailEl.value || "").trim();
+      const pass = (passEl && passEl.value || "").trim();
+
+      if (!email || !pass) {
+        showAuthError("Invalid username & password");
+        return;
+      }
+
+      if (errEl) errEl.classList.add("hidden");
+      setAuthLoading(true, "Signing in...");
+
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, pass);
+        activeUser = cred.user;
+        try {
+          localStorage.setItem("MASUFA_AUTH_SESSION_V1", cred.user.uid);
+          localStorage.setItem("MASUFA_LAST_AUTH_USER_V1", (cred.user.email || email).toLowerCase());
+        } catch (err) {}
+
+        const cloudSnapshot = await pullCloudSnapshot(cred.user.uid);
+        if (cloudSnapshot && typeof window.loadErpDataSnapshot === "function") {
+          isApplyingCloudSnapshot = true;
+          try {
+            window.loadErpDataSnapshot(cloudSnapshot);
+          } finally {
+            isApplyingCloudSnapshot = false;
+          }
+        } else if (typeof window.getErpDataSnapshot === "function") {
+          const localSnap = window.getErpDataSnapshot();
+          await pushCloudSnapshotNow(localSnap);
+        }
+
+        showAppShell();
+      } catch (err) {
+        console.error("Firebase sign-in error:", err);
+        showAuthError("Invalid username & password");
+      }
+    }, true);
+  }
+
+  const signOutBtn = document.getElementById("firebase-signout-btn");
+  if (signOutBtn && !signOutBtn.dataset.firebaseModuleBound) {
+    signOutBtn.dataset.firebaseModuleBound = "1";
+    signOutBtn.addEventListener("click", async function (e) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      try {
+        if (typeof window.getErpDataSnapshot === "function") {
+          await pushCloudSnapshotNow(window.getErpDataSnapshot());
+        }
+      } catch (err) {}
+      try {
+        await signOut(auth);
+      } catch (err) {}
+      try {
+        localStorage.removeItem("MASUFA_AUTH_SESSION_V1");
+      } catch (err) {}
+      activeUser = null;
+      showAuthScreen();
+    }, true);
+  }
+
+  onAuthStateChanged(auth, async function (user) {
+    if (!user) {
+      activeUser = null;
+      showAuthScreen();
+      return;
+    }
+
+    activeUser = user;
+    try {
+      localStorage.setItem("MASUFA_AUTH_SESSION_V1", user.uid);
+      if (user.email) localStorage.setItem("MASUFA_LAST_AUTH_USER_V1", user.email.toLowerCase());
+    } catch (err) {}
+
+    setAuthLoading(true, "Restoring cloud data...");
+    try {
+      const cloudSnapshot = await pullCloudSnapshot(user.uid);
+      if (cloudSnapshot && typeof window.loadErpDataSnapshot === "function") {
+        isApplyingCloudSnapshot = true;
+        try {
+          window.loadErpDataSnapshot(cloudSnapshot);
+        } finally {
+          isApplyingCloudSnapshot = false;
+        }
+      }
+    } catch (err) {
+      console.error("Cloud restore on auth state failed:", err);
+    }
+    showAppShell();
+  });
+</script>
+
+<script>
+(function () {
+  var LEGACY_PREFIX = 'MASUFA_POULTRY_TEXT_BACKUP_V1::';
+  var READABLE_START = '=== MASUFA POULTRY FARM TEXT BACKUP (START) ===';
+  var READABLE_END = '=== MASUFA POULTRY FARM TEXT BACKUP (END) ===';
+  var PAYLOAD_MARKER = '--- JSON_PAYLOAD ---';
+
+  function formatReadableBackupText(snap) {
+    var safe = snap || {};
+    var settings = safe.settings || {};
+    var batches = Array.isArray(safe.batches) ? safe.batches : [];
+    var customers = Array.isArray(safe.customers) ? safe.customers : [];
+    var suppliers = Array.isArray(safe.suppliers) ? safe.suppliers : [];
+    var feedPurchases = Array.isArray(safe.feedPurchases) ? safe.feedPurchases : [];
+    var feedConsumption = Array.isArray(safe.feedConsumption) ? safe.feedConsumption : [];
+    var sales = Array.isArray(safe.sales) ? safe.sales : [];
+    var expenses = Array.isArray(safe.expenses) ? safe.expenses : [];
+    var customerPayments = Array.isArray(safe.customerPayments) ? safe.customerPayments : [];
+    var supplierPayments = Array.isArray(safe.supplierPayments) ? safe.supplierPayments : [];
+
+    var lines = [
+      READABLE_START,
+      'Farm Name: ' + (settings.farmName || 'MASUFA POULTRY FARM PVT. LTD.'),
+      'Contact: ' + (settings.phone || '9123360970/8013011282'),
+      'Exported At: ' + new Date().toISOString(),
+      'Summary: Batches=' + batches.length +
+        ', Customers=' + customers.length +
+        ', Suppliers=' + suppliers.length +
+        ', FeedBuy=' + feedPurchases.length +
+        ', FeedConsume=' + feedConsumption.length +
+        ', Sales=' + sales.length +
+        ', Expenses=' + expenses.length +
+        ', CustPay=' + customerPayments.length +
+        ', SupPay=' + supplierPayments.length,
+      PAYLOAD_MARKER,
+      JSON.stringify(safe),
+      READABLE_END
+    ];
+    return lines.join('\n');
+  }
+
+  function parseReadableOrLegacyBackup(rawText) {
+    var txt = String(rawText || '').trim();
+    if (!txt) return null;
+    var startIdx = txt.indexOf(PAYLOAD_MARKER);
+    if (startIdx !== -1) {
+      var after = txt.slice(startIdx + PAYLOAD_MARKER.length).trim();
+      var endIdx = after.indexOf(READABLE_END);
+      var jsonStr = endIdx !== -1 ? after.slice(0, endIdx).trim() : after;
+      return JSON.parse(jsonStr);
+    }
+    if (txt.indexOf(LEGACY_PREFIX) === 0) {
+      return JSON.parse(txt.slice(LEGACY_PREFIX.length).trim());
+    }
+    return JSON.parse(txt);
+  }
+
+  window.exportTextBackup = function () {
+    try {
+      if (typeof window.appData === 'object' && window.appData) {
+        window.appData.settings = {
+          farmName: 'MASUFA POULTRY FARM PVT. LTD.',
+          phone: '9123360970/8013011282'
+        };
+        if (typeof window.saveData === 'function') window.saveData();
+      }
+      var snap = (typeof window.getErpDataSnapshot === 'function')
+        ? window.getErpDataSnapshot()
+        : (window.appData || {});
+      var content = formatReadableBackupText(snap);
+      var blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var now = new Date();
+      var stamp = now.getFullYear() + '-' +
+        String(now.getMonth() + 1).padStart(2, '0') + '-' +
+        String(now.getDate()).padStart(2, '0');
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'MaSuFa_Poultry_Backup_' + stamp + '.txt';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+      if (typeof window.showToast === 'function') {
+        window.showToast('TEXT BACKUP SAVED (.TXT)');
+      }
+    } catch (err) {
+      if (typeof window.showToast === 'function') {
+        window.showToast('TEXT BACKUP FAILED');
+      }
+    }
+  };
+
+  window.importTextBackup = function (event) {
+    var file = event && event.target && event.target.files ? event.target.files[0] : null;
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      try {
+        var parsed = parseReadableOrLegacyBackup(ev.target.result);
+        if (!parsed || typeof parsed !== 'object') {
+          if (typeof window.showToast === 'function') window.showToast('INVALID TEXT BACKUP');
+          return;
+        }
+        parsed.settings = {
+          farmName: 'MASUFA POULTRY FARM PVT. LTD.',
+          phone: '9123360970/8013011282'
+        };
+        if (typeof window.loadErpDataSnapshot === 'function') {
+          window.loadErpDataSnapshot(parsed);
+        }
+        if (typeof window.saveData === 'function') {
+          window.saveData();
+        }
+        if (typeof window.showToast === 'function') {
+          window.showToast('TEXT BACKUP RESTORED');
+        }
+      } catch (err) {
+        if (typeof window.showToast === 'function') {
+          window.showToast('INVALID TEXT BACKUP FILE');
+        }
+      }
+      if (event && event.target) event.target.value = '';
+    };
+    reader.readAsText(file);
+  };
+})();
+</script>
+
+<script>
+(function () {
+  // Ensure login screen is shown first on initial load before Firebase resolves auth state
+  var authScreen = document.getElementById('firebase-auth-screen');
+  var appShell = document.getElementById('app-shell');
+  if (authScreen && appShell && !localStorage.getItem('MASUFA_AUTH_SESSION_V1')) {
+    authScreen.classList.remove('hidden');
+    appShell.classList.add('hidden');
+  }
+
+  // Ensure every button, link, input, and [onclick] element is always tappable/clickable
+  var styleFix = document.createElement('style');
+  styleFix.textContent =
+    'button, a, input, select, textarea, [onclick] { pointer-events: auto !important; touch-action: manipulation; }' +
+    '#firebase-auth-screen.hidden { display: none !important; pointer-events: none !important; }' +
+    '#app-shell.hidden { display: none !important; pointer-events: none !important; }';
+  document.head.appendChild(styleFix);
+})();
+</script>
 </body>
 </html>
