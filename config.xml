@@ -2,7 +2,7 @@
 <widget id="com.masufa.poultryerp" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0">
     <name>MaSuFa Poultry Farm</name>
     <description>
-        MaSuFa Poultry Farm Pvt. Ltd. Broiler Farm and Business ERP with Firestore Cloud Sync, Vector PDF generation, file opening, and sharing support.
+        MaSuFa Poultry Farm Pvt. Ltd. Broiler Farm and Business ERP with Firestore Cloud Sync, Vector PDF generation, text backup/restore, file opening, and sharing support.
     </description>
     <author email="support@masufapoultry.local" href="https://masufa-poultry-farm-pvt-ltd.firebaseapp.com">
         MaSuFa Poultry Farm Pvt. Ltd.
@@ -10,11 +10,18 @@
     <content src="index.html" />
 
     <access origin="*" />
+    <access origin="https://*.firebaseapp.com/*" />
+    <access origin="https://*.googleapis.com/*" />
+    <access origin="https://*.firebasestorage.app/*" />
     <allow-navigation href="https://*.firebaseapp.com/*" />
     <allow-navigation href="https://*.googleapis.com/*" />
+    <allow-navigation href="https://*.firebasestorage.app/*" />
+    <allow-navigation href="blob:*" />
+    <allow-navigation href="filesystem:*" />
     <allow-intent href="http://*/*" />
     <allow-intent href="https://*/*" />
     <allow-intent href="content://*/*" />
+    <allow-intent href="file://*/*" />
     <allow-intent href="intent:*" />
     <allow-intent href="tel:*" />
     <allow-intent href="sms:*" />
@@ -28,7 +35,6 @@
     <preference name="AllowInlineMediaPlayback" value="true" />
     <preference name="MixedContentMode" value="1" />
 
-    <!-- Status Bar matched to app ivory/white -->
     <preference name="StatusBarOverlaysWebView" value="false" />
     <preference name="StatusBarBackgroundColor" value="#FAF9F6" />
     <preference name="StatusBarStyle" value="default" />
@@ -56,19 +62,11 @@
             <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
         </config-file>
 
-        <config-file target="AndroidManifest.xml" parent="/manifest/application">
-            <provider
-                android:name="androidx.core.content.FileProvider"
-                android:authorities="${applicationId}.cdv.core.file.provider"
-                android:exported="false"
-                android:grantUriPermissions="true">
-                <meta-data
-                    android:name="android.support.FILE_PROVIDER_PATHS"
-                    android:resource="@xml/cdv_core_file_provider_paths" />
-            </provider>
+        <config-file mode="merge" parent="/manifest/application" target="AndroidManifest.xml">
+            <uses-library android:name="org.apache.http.legacy" android:required="false" />
         </config-file>
 
-        <config-file target="AndroidManifest.xml" parent="/manifest/queries">
+        <config-file mode="merge" parent="/manifest/queries" target="AndroidManifest.xml">
             <intent>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -76,12 +74,25 @@
                 <data android:scheme="content" android:mimeType="application/pdf" />
             </intent>
             <intent>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="text/plain" />
+            </intent>
+            <intent>
                 <action android:name="android.intent.action.SEND" />
                 <data android:mimeType="application/pdf" />
             </intent>
             <intent>
                 <action android:name="android.intent.action.SEND" />
+                <data android:mimeType="text/plain" />
+            </intent>
+            <intent>
+                <action android:name="android.intent.action.SEND" />
                 <data android:mimeType="image/*" />
+            </intent>
+            <intent>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <data android:mimeType="application/pdf" />
             </intent>
             <package android:name="com.whatsapp" />
             <package android:name="com.whatsapp.w4b" />
