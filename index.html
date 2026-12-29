@@ -14064,7 +14064,8 @@ window.createPdfBlobFromText = createPdfBlobFromText;
     getFirestore,
     doc,
     getDoc,
-    setDoc
+    setDoc,
+    onSnapshot
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -14086,6 +14087,59 @@ window.createPdfBlobFromText = createPdfBlobFromText;
   let activeUser = null;
   let cloudSaveTimer = null;
   let isApplyingCloudSnapshot = false;
+  let unsubscribeRealtime = null;
+  let pendingCloudQueue = null;
+  let lastCloudUpdatedAt = 0;
+
+  const ARRAY_KEYS = [
+    "customers", "customerPayments", "suppliers", "supplierPayments",
+    "batches", "mortalities", "feedPurchases", "feedAllocations",
+    "feedConsumption", "sales", "expenses"
+  ];
+
+  function mergeSnapshotsSafe(primary, secondary) {
+    if (!primary || typeof primary !== "object") return secondary || null;
+    if (!secondary || typeof secondary !== "object") return primary;
+    const out = Object.assign({}, secondary, primary);
+    out.settings = Object.assign({}, secondary.settings || {}, primary.settings || {});
+    ARRAY_KEYS.forEach(function (k) {
+      const a = Array.isArray(primary[k]) ? primary[k] : [];
+      const b = Array.isArray(secondary[k]) ? secondary[k] : [];
+      const map = new Map();
+      b.forEach(function (item, idx) {
+        if (!item || typeof item !== "object") return;
+        const key = item.id || ("idx_" + k + "_" + idx);
+        map.set(key, item);
+      });
+      a.forEach(function (item, idx) {
+        if (!item || typeof item !== "object") return;
+        const key = item.id || ("idx_" + k + "_" + idx);
+        const prev = map.get(key);
+        if (!prev) {
+          map.set(key, item);
+        } else {
+          const tA = Number(item._updatedAt || item.updatedAt || 0);
+          const tB = Number(prev._updatedAt || prev.updatedAt || 0);
+          map.set(key, tA >= tB ? Object.assign({}, prev, item) : Object.assign({}, item, prev));
+        }
+      });
+      out[k] = Array.from(map.values());
+    });
+    out._lastSavedAt = Math.max(Number(primary._lastSavedAt) || 0, Number(secondary._lastSavedAt) || 0);
+    return out;
+  }
+
+  function persistPendingQueue(uid, snap) {
+    try {
+      localStorage.setItem("MASUFA_PENDING_CLOUD_" + encodeURIComponent(uid), JSON.stringify(snap));
+    } catch (e) {}
+  }
+
+  function clearPendingQueue(uid) {
+    try {
+      localStorage.removeItem("MASUFA_PENDING_CLOUD_" + encodeURIComponent(uid));
+    } catch (e) {}
+  }
 
   function setAuthLoading(isLoading, label) {
     const btn = document.getElementById("firebase-login-submit");
@@ -14192,17 +14246,83 @@ window.createPdfBlobFromText = createPdfBlobFromText;
     const user = auth.currentUser || activeUser;
     if (!user || !user.uid || !snapshot) return;
     const cleanSnapshot = JSON.parse(JSON.stringify(snapshot));
-    cleanSnapshot._lastSavedAt = Number(cleanSnapshot._lastSavedAt) || Date.now();
-    await setDoc(getStateDocRef(user.uid), {
-      ownerUid: user.uid,
-      email: user.email || "",
-      updatedAt: Date.now(),
-      snapshot: cleanSnapshot
-    }, { merge: true });
+    cleanSnapshot._lastSavedAt = Date.now();
+    pendingCloudQueue = cleanSnapshot;
+    persistPendingQueue(user.uid, cleanSnapshot);
     try {
-      localStorage.setItem("MASUFA_CLOUD_BACKUP_" + encodeURIComponent(user.uid), JSON.stringify(cleanSnapshot));
-    } catch (e) {}
+      const nowTs = Date.now();
+      await setDoc(getStateDocRef(user.uid), {
+        ownerUid: user.uid,
+        email: user.email || "",
+        updatedAt: nowTs,
+        snapshot: cleanSnapshot
+      }, { merge: true });
+      lastCloudUpdatedAt = nowTs;
+      pendingCloudQueue = null;
+      clearPendingQueue(user.uid);
+      try {
+        localStorage.setItem("MASUFA_CLOUD_BACKUP_" + encodeURIComponent(user.uid), JSON.stringify(cleanSnapshot));
+      } catch (e) {}
+    } catch (err) {
+      console.warn("Queued Firestore sync for retry:", err);
+    }
   }
+
+  function startRealtimeSync(uid) {
+    if (!uid) return;
+    if (typeof unsubscribeRealtime === "function") {
+      try { unsubscribeRealtime(); } catch (e) {}
+      unsubscribeRealtime = null;
+    }
+    const ref = getStateDocRef(uid);
+    unsubscribeRealtime = onSnapshot(ref, function (snap) {
+      if (!snap || !snap.exists()) return;
+      const data = snap.data() || {};
+      const remoteUpdatedAt = Number(data.updatedAt || 0);
+      const payload = data.snapshot || data;
+      if (!payload || typeof payload !== "object") return;
+      if (countSnapshotRecords(payload) === 0) return;
+
+      const localSnap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : null;
+      const localCount = countSnapshotRecords(localSnap);
+      const remoteCount = countSnapshotRecords(payload);
+
+      // Never wipe out local records if remote is temporarily smaller unless remote is explicitly newer with records
+      if (remoteUpdatedAt <= lastCloudUpdatedAt && localCount > remoteCount) return;
+
+      const merged = localCount > 0 ? mergeSnapshotsSafe(payload, localSnap) : payload;
+      lastCloudUpdatedAt = Math.max(lastCloudUpdatedAt, remoteUpdatedAt);
+      if (typeof window.loadErpDataSnapshot === "function") {
+        isApplyingCloudSnapshot = true;
+        try {
+          window.loadErpDataSnapshot(merged);
+        } finally {
+          isApplyingCloudSnapshot = false;
+        }
+      }
+    }, function (err) {
+      console.warn("Firestore onSnapshot error:", err);
+    });
+  }
+
+  async function flushQueuedCloudSync() {
+    const user = auth.currentUser || activeUser;
+    if (!user || !user.uid) return;
+    let queued = pendingCloudQueue;
+    if (!queued) {
+      try {
+        const raw = localStorage.getItem("MASUFA_PENDING_CLOUD_" + encodeURIComponent(user.uid));
+        if (raw) queued = JSON.parse(raw);
+      } catch (e) {}
+    }
+    if (queued && countSnapshotRecords(queued) > 0) {
+      await pushCloudSnapshotNow(queued);
+    }
+  }
+
+  window.addEventListener("online", function () { flushQueuedCloudSync(); });
+  window.addEventListener("focus", function () { flushQueuedCloudSync(); });
+  setInterval(function () { flushQueuedCloudSync(); }, 15000);
 
   window.saveErpDataToCloud = function (snapshot) {
     if (isApplyingCloudSnapshot) return;
@@ -14246,6 +14366,7 @@ window.createPdfBlobFromText = createPdfBlobFromText;
           localStorage.setItem("MASUFA_LAST_AUTH_USER_V1", (cred.user.email || email).toLowerCase());
         } catch (err) {}
 
+        startRealtimeSync(cred.user.uid);
         showAppShell();
         (async function () {
           try {
@@ -14293,6 +14414,10 @@ window.createPdfBlobFromText = createPdfBlobFromText;
       try {
         localStorage.removeItem("MASUFA_AUTH_SESSION_V1");
       } catch (err) {}
+      if (typeof unsubscribeRealtime === "function") {
+        try { unsubscribeRealtime(); } catch (e) {}
+        unsubscribeRealtime = null;
+      }
       activeUser = null;
       showAuthScreen();
     }, true);
@@ -14327,6 +14452,8 @@ window.createPdfBlobFromText = createPdfBlobFromText;
     authReadyOnce = true;
 
     activeUser = user;
+    startRealtimeSync(user.uid);
+    flushQueuedCloudSync();
     try {
       localStorage.setItem("MASUFA_AUTH_SESSION_V1", user.uid);
       if (user.email) localStorage.setItem("MASUFA_LAST_AUTH_USER_V1", user.email.toLowerCase());
