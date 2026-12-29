@@ -10005,51 +10005,100 @@ ${xrefPos}
             await generateAndSharePdfFromHTML(reportHTML, base);
         }
 
+        async function writeAndShareRealPdfBinary(pdfBlob, filename) {
+            const safeName = String(filename || 'MaSuFa_Report.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+            const finalName = safeName.toLowerCase().endsWith('.pdf') ? safeName : safeName + '.pdf';
+
+            if (window.cordova && window.resolveLocalFileSystemURL && window.plugins && window.plugins.socialsharing) {
+                try {
+                    const baseDir = (window.cordova.file && (window.cordova.file.cacheDirectory || window.cordova.file.externalCacheDirectory || window.cordova.file.dataDirectory)) || '';
+                    if (baseDir) {
+                        const dirEntry = await new Promise((resolve, reject) => {
+                            window.resolveLocalFileSystemURL(baseDir, resolve, reject);
+                        });
+                        const fileEntry = await new Promise((resolve, reject) => {
+                            dirEntry.getFile(finalName, { create: true, exclusive: false }, resolve, reject);
+                        });
+                        await new Promise((resolve, reject) => {
+                            fileEntry.createWriter(writer => {
+                                writer.onwriteend = resolve;
+                                writer.onerror = reject;
+                                writer.write(pdfBlob);
+                            }, reject);
+                        });
+                        const nativeUri = fileEntry.toURL ? fileEntry.toURL() : (baseDir + finalName);
+                        await new Promise((resolve, reject) => {
+                            window.plugins.socialsharing.shareWithOptions({
+                                files: [nativeUri],
+                                chooserTitle: 'Share PDF Report'
+                            }, resolve, reject);
+                        });
+                        if (typeof showToast === 'function') showToast('PDF SHARED');
+                        return true;
+                    }
+                } catch (cordovaErr) {}
+            }
+
+            try {
+                if (typeof File !== 'undefined' && navigator.share) {
+                    const fileObj = new File([pdfBlob], finalName, { type: 'application/pdf' });
+                    if (!navigator.canShare || navigator.canShare({ files: [fileObj] })) {
+                        await navigator.share({ files: [fileObj], title: finalName });
+                        return true;
+                    }
+                }
+            } catch (shareErr) {
+                if (shareErr && shareErr.name === 'AbortError') return true;
+            }
+
+            try {
+                const dlUrl = URL.createObjectURL(pdfBlob);
+                const a = document.createElement('a');
+                a.href = dlUrl;
+                a.download = finalName;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(dlUrl), 8000);
+                if (typeof showToast === 'function') showToast('PDF DOWNLOADED');
+                return true;
+            } catch (dlErr) {
+                return false;
+            }
+        }
+
         async function generateAndSharePdfFromHTML(reportHTML, filenameBase = 'MaSuFa-Report') {
             if (!reportHTML) {
                 if (typeof showToast === 'function') showToast('NO REPORT DATA TO EXPORT');
-                else alert('No report data to export.');
                 return;
             }
-            const ready = await ensureHtml2PdfLoaded();
-            if (!ready) {
-                alert('PDF generator could not load. Check your internet connection, then use the Print / Save PDF option.');
-                return;
-            }
-            const host = document.createElement('div');
-            host.style.cssText = 'position:fixed;left:-10000px;top:0;width:770px;max-width:770px;background:#fff;color:#111827;z-index:-1;box-sizing:border-box;overflow:visible;';
-            host.innerHTML = reportHTML;
-            document.body.appendChild(host);
             const filename = filenameBase.toLowerCase().endsWith('.pdf') ? filenameBase : filenameBase + '.pdf';
-            try {
-                const worker = window.html2pdf().set({
-                    margin: [8, 8, 8, 8],
-                    filename,
-                    image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
-                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-                    pagebreak: { mode: ['css', 'legacy'] }
-                }).from(host).toPdf();
-                const pdfBlob = await worker.output('blob');
-                if (!pdfBlob || pdfBlob.size < 100) throw new Error('Generated PDF is empty.');
-                const file = new File([pdfBlob], filename, { type: 'application/pdf' });
-                if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-                    try {
-                        await navigator.share({ files: [file], title: 'MaSuFa Poultry Farm Report', text: 'PDF report' });
-                        if (typeof showToast === 'function') showToast('PDF READY TO SHARE');
-                    } catch (shareError) {
-                        if (shareError && shareError.name === 'AbortError') return;
-                        downloadBlob(pdfBlob, filename);
+            const ready = await ensureHtml2PdfLoaded();
+            if (ready && typeof window.html2pdf === 'function') {
+                const host = document.createElement('div');
+                host.style.cssText = 'position:fixed;left:-10000px;top:0;width:770px;max-width:770px;background:#fff;color:#111827;z-index:-1;box-sizing:border-box;overflow:visible;';
+                host.innerHTML = reportHTML;
+                document.body.appendChild(host);
+                try {
+                    const worker = window.html2pdf().set({
+                        margin: [8, 8, 8, 8],
+                        filename,
+                        image: { type: 'jpeg', quality: 0.96 },
+                        html2canvas: { scale: 2, useCORS: true, logging: false },
+                        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                    }).from(host);
+                    const pdfBlob = await worker.outputPdf('blob');
+                    if (pdfBlob && pdfBlob.size > 0) {
+                        await writeAndShareRealPdfBinary(pdfBlob, filename);
+                        return;
                     }
-                } else {
-                    downloadBlob(pdfBlob, filename);
-                    if (typeof showToast === 'function') showToast('PDF DOWNLOADED. OPEN DOWNLOADS TO SHARE IT.');
+                } catch (e) {}
+                finally {
+                    try { host.remove(); } catch (err) {}
                 }
-            } catch (error) {
-                console.error('PDF generation failed:', error);
-                alert('PDF could not be generated. Please check your internet connection and try again.');
-            } finally {
-                host.remove();
+            }
+            if (typeof printA4ReportSheet === 'function') {
+                printA4ReportSheet();
             }
         }
 
@@ -12933,337 +12982,7 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
 })();
 </script>
 
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import {
-    getAuth,
-    signInWithEmailAndPassword,
-    onAuthStateChanged,
-    signOut,
-    setPersistence,
-    browserLocalPersistence
-  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-  import {
-    getFirestore,
-    doc,
-    getDoc,
-    setDoc
-  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyBDpH-ABgz2jKUzgMzcAz4VxorWBw4FZWQ",
-    authDomain: "masufa-poultry-farm-pvt-35f8d.firebaseapp.com",
-    projectId: "masufa-poultry-farm-pvt-35f8d",
-    storageBucket: "masufa-poultry-farm-pvt-35f8d.firebasestorage.app",
-    messagingSenderId: "407553482050",
-    appId: "1:407553482050:web:29f4d615c7d5be8e1dfcdb",
-    measurementId: "G-M690M0BZJY"
-  };
-
-  const authScreen = document.getElementById("firebase-auth-screen");
-  const appShell = document.getElementById("app-shell");
-  const loginForm = document.getElementById("firebase-login-form");
-  const emailInput = document.getElementById("firebase-login-email");
-  const passInput = document.getElementById("firebase-login-password");
-  const toggleBtn = document.getElementById("firebase-toggle-password-btn");
-  const eyeOpen = document.getElementById("firebase-eye-open");
-  const eyeSlash = document.getElementById("firebase-eye-slash");
-  const errEl = document.getElementById("firebase-auth-error");
-  const submitBtn = document.getElementById("firebase-login-submit");
-  const statusEl = document.getElementById("firebase-sync-status");
-  const signOutBtn = document.getElementById("firebase-signout-btn");
-
-  const PENDING_CLOUD_KEY = "MASUFA_PENDING_CLOUD_SYNC_V1";
-
-  if (toggleBtn && passInput) {
-    toggleBtn.addEventListener("click", () => {
-      const show = passInput.type === "password";
-      passInput.type = show ? "text" : "password";
-      if (eyeOpen) eyeOpen.classList.toggle("hidden", !show);
-      if (eyeSlash) eyeSlash.classList.toggle("hidden", show);
-    });
-  }
-
-  const hasConfig = Boolean(firebaseConfig && firebaseConfig.apiKey && firebaseConfig.projectId);
-  let auth = null;
-  let db = null;
-  let activeUid = null;
-  let cloudSaveTimer = null;
-  let lastCloudError = "";
-
-  function setSyncBanner(text, tone) {
-    if (!statusEl) return;
-    statusEl.classList.add("hidden");
-    statusEl.textContent = text;
-    statusEl.classList.remove("text-emerald-700", "text-rose-600", "text-amber-700", "text-slate-500");
-    if (tone === "ok") statusEl.classList.add("text-emerald-700");
-    else if (tone === "err") statusEl.classList.add("text-rose-600");
-    else if (tone === "warn") statusEl.classList.add("text-amber-700");
-    else statusEl.classList.add("text-slate-500");
-  }
-
-  function showAuthGate(msg) {
-    if (authScreen) authScreen.classList.remove("hidden");
-    if (appShell) appShell.classList.add("hidden");
-    if (msg && errEl) {
-      errEl.textContent = msg;
-      errEl.classList.remove("hidden");
-    }
-  }
-
-  function showAppShell() {
-    if (authScreen) authScreen.classList.add("hidden");
-    if (appShell) appShell.classList.remove("hidden");
-    if (errEl) errEl.classList.add("hidden");
-    if (typeof renderAll === "function") renderAll();
-  }
-
-  function parseCloudPayload(payload) {
-    if (!payload || typeof payload !== "object") return null;
-    if (payload.data && typeof payload.data === "object") return payload.data;
-    if (payload.erpData && typeof payload.erpData === "object") return payload.erpData;
-    if (payload.snapshot && typeof payload.snapshot === "object") return payload.snapshot;
-    if (typeof payload.data === "string") {
-      try { return JSON.parse(payload.data); } catch (e) {}
-    }
-    if (Array.isArray(payload.batches) || Array.isArray(payload.sales) || Array.isArray(payload.customers)) {
-      return payload;
-    }
-    return null;
-  }
-
-  function hasMeaningfulErpData(d) {
-    if (!d || typeof d !== "object") return false;
-    const keys = [
-      "batches", "customers", "customerPayments", "suppliers", "supplierPayments",
-      "mortalities", "feedPurchases", "feedAllocations", "feedConsumption", "sales", "expenses"
-    ];
-    return keys.some(k => Array.isArray(d[k]) && d[k].length > 0);
-  }
-
-  function countRecords(d) {
-    if (!d || typeof d !== "object") return 0;
-    const keys = [
-      "batches", "customers", "customerPayments", "suppliers", "supplierPayments",
-      "mortalities", "feedPurchases", "feedAllocations", "feedConsumption", "sales", "expenses"
-    ];
-    return keys.reduce((sum, k) => sum + (Array.isArray(d[k]) ? d[k].length : 0), 0);
-  }
-
-  function mergeSnapshotPreferNewer(cloudSnap, localSnap) {
-    if (!cloudSnap && !localSnap) return null;
-    if (!cloudSnap) return localSnap;
-    if (!localSnap) return cloudSnap;
-    if (typeof mergeTwoErpStates === "function") {
-      const cTime = Number(cloudSnap._lastSavedAt) || 0;
-      const lTime = Number(localSnap._lastSavedAt) || 0;
-      return lTime >= cTime
-        ? mergeTwoErpStates(localSnap, cloudSnap)
-        : mergeTwoErpStates(cloudSnap, localSnap);
-    }
-    return countRecords(localSnap) >= countRecords(cloudSnap) ? localSnap : cloudSnap;
-  }
-
-  async function tryReadDoc(pathSegments) {
-    try {
-      const snap = await getDoc(doc(db, ...pathSegments));
-      if (snap.exists()) {
-        return parseCloudPayload(snap.data());
-      }
-    } catch (e) {
-      if (e && e.code === "permission-denied") {
-        lastCloudError = "Firestore permission denied (check Rules)";
-      }
-    }
-    return null;
-  }
-
-  async function flushPendingCloudQueue() {
-    if (!db || !activeUid) return;
-    try {
-      const raw = localStorage.getItem(PENDING_CLOUD_KEY);
-      if (!raw) return;
-      const pending = JSON.parse(raw);
-      if (pending && pending.uid === activeUid && pending.snapshot) {
-        await writeSnapshotToFirestore(activeUid, pending.snapshot);
-        localStorage.removeItem(PENDING_CLOUD_KEY);
-      }
-    } catch (e) {}
-  }
-
-  async function writeSnapshotToFirestore(uid, snapshot) {
-    const cleanSnap = JSON.parse(JSON.stringify(snapshot));
-    const savedAt = Number(cleanSnap._lastSavedAt) || Date.now();
-    await setDoc(doc(db, "erp_users", uid), {
-      uid,
-      updatedAt: savedAt,
-      data: cleanSnap
-    }, { merge: true });
-  }
-
-  async function restoreCloudData(uid) {
-    if (!db || !uid) return;
-    lastCloudError = "";
-    setSyncBanner("Restoring cloud data...", "warn");
-
-    const localSnap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : null;
-
-    try {
-      const emailKey = (auth && auth.currentUser && auth.currentUser.email)
-        ? auth.currentUser.email.trim().toLowerCase()
-        : "";
-      const candidatePaths = [
-        ["erp_users", uid],
-        ["users", uid, "erp", "state"],
-        ["users", uid, "data", "erp"],
-        ["poultry_erp", uid],
-        ["farm_data", uid],
-        ["erp_data", uid]
-      ];
-      if (emailKey) {
-        candidatePaths.push(["erp_users", emailKey]);
-        candidatePaths.push(["users", emailKey]);
-      }
-
-      let cloudSnap = null;
-      for (const pathParts of candidatePaths) {
-        const candidate = await tryReadDoc(pathParts);
-        if (candidate && hasMeaningfulErpData(candidate)) {
-          cloudSnap = candidate;
-          break;
-        }
-      }
-
-      const merged = mergeSnapshotPreferNewer(cloudSnap, localSnap);
-      if (merged && hasMeaningfulErpData(merged) && typeof window.loadErpDataSnapshot === "function") {
-        window.loadErpDataSnapshot(merged);
-      }
-
-      await flushPendingCloudQueue();
-
-      const finalSnap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : merged;
-      if (finalSnap && hasMeaningfulErpData(finalSnap)) {
-        await writeSnapshotToFirestore(uid, finalSnap);
-      }
-
-      if (lastCloudError) {
-        setSyncBanner(lastCloudError + " (saved locally)", "err");
-      } else {
-        setSyncBanner("Cloud sync active (" + countRecords(finalSnap) + " records)", "ok");
-      }
-    } catch (e) {
-      const msg = (e && e.code === "permission-denied")
-        ? "Firestore permission denied (local backup active)"
-        : "Offline / sync delayed (local backup active)";
-      setSyncBanner(msg, "err");
-    }
-  }
-
-  window.saveErpDataToCloud = function (snapshot) {
-    if (!snapshot) return;
-    if (activeUid) {
-      try {
-        localStorage.setItem(PENDING_CLOUD_KEY, JSON.stringify({ uid: activeUid, snapshot }));
-      } catch (e) {}
-    }
-    if (!db || !activeUid) return;
-
-    clearTimeout(cloudSaveTimer);
-    cloudSaveTimer = setTimeout(async () => {
-      try {
-        await writeSnapshotToFirestore(activeUid, snapshot);
-        try { localStorage.removeItem(PENDING_CLOUD_KEY); } catch (e) {}
-        setSyncBanner("Cloud synced", "ok");
-      } catch (e) {
-        const msg = (e && e.code === "permission-denied")
-          ? "Cloud write blocked by Rules (saved locally)"
-          : "Queued for cloud sync (saved locally)";
-        setSyncBanner(msg, "warn");
-      }
-    }, 350);
-  };
-
-  window.addEventListener("online", () => {
-    if (activeUid) {
-      flushPendingCloudQueue();
-      restoreCloudData(activeUid);
-    }
-  });
-
-  if (hasConfig) {
-    const app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    db = getFirestore(app);
-
-    setPersistence(auth, browserLocalPersistence).catch(() => {});
-
-    onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        activeUid = user.uid;
-        try { localStorage.setItem("MASUFA_AUTH_SESSION_V1", user.uid); } catch (e) {}
-        showAppShell();
-        restoreCloudData(user.uid);
-      } else {
-        activeUid = null;
-        try { localStorage.removeItem("MASUFA_AUTH_SESSION_V1"); } catch (e) {}
-        showAuthGate("");
-      }
-    });
-  } else {
-    setSyncBanner("Configure firebaseConfig to enable cloud restore", "warn");
-    showAuthGate("");
-  }
-
-  if (loginForm) {
-    loginForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const email = (emailInput?.value || "").trim();
-      const password = passInput?.value || "";
-      if (errEl) errEl.classList.add("hidden");
-
-      if (!hasConfig || !auth) {
-        showAuthGate("Firebase config missing");
-        return;
-      }
-
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="auth-loading-spinner"></span>';
-      }
-      try {
-        await setPersistence(auth, browserLocalPersistence);
-        const cred = await signInWithEmailAndPassword(auth, email, password);
-        activeUid = cred.user.uid;
-        try { localStorage.setItem("MASUFA_AUTH_SESSION_V1", cred.user.uid); } catch (e) {}
-        showAppShell();
-        restoreCloudData(cred.user.uid);
-      } catch (err) {
-        showAuthGate("Invalid email or password");
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = "Sign In";
-        }
-      }
-    });
-  }
-
-  if (signOutBtn) {
-    signOutBtn.addEventListener("click", async () => {
-      try {
-        const snap = (typeof window.getErpDataSnapshot === "function") ? window.getErpDataSnapshot() : null;
-        if (snap && db && activeUid) {
-          await writeSnapshotToFirestore(activeUid, snap);
-        }
-      } catch (e) {}
-      try { localStorage.removeItem("MASUFA_AUTH_SESSION_V1"); } catch (e) {}
-      try {
-        if (auth) await signOut(auth);
-      } catch (e) {}
-      showAuthGate("");
-    });
-  }
-</script>
 
 <script>
 (function () {
@@ -13617,188 +13336,7 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
 })();
 </script>
 
-<script type="module">
-(function () {
-  // ---- Permanent Cloud Restore + Auth Bridge (v65) ----
-  const SESSION_KEY = 'MASUFA_AUTH_SESSION_V1';
-  const CLOUD_CACHE_KEY = 'MASUFA_CLOUD_ERP_CACHE_V1';
 
-  function hasData(d) {
-    if (!d || typeof d !== 'object') return false;
-    return (
-      (Array.isArray(d.batches) && d.batches.length > 0) ||
-      (Array.isArray(d.customers) && d.customers.length > 0) ||
-      (Array.isArray(d.sales) && d.sales.length > 0) ||
-      (Array.isArray(d.expenses) && d.expenses.length > 0) ||
-      (Array.isArray(d.feedPurchases) && d.feedPurchases.length > 0) ||
-      (Array.isArray(d.feedConsumption) && d.feedConsumption.length > 0)
-    );
-  }
-
-  function showAppShellSafe() {
-    const authEl = document.getElementById('firebase-auth-screen');
-    const shellEl = document.getElementById('app-shell');
-    if (authEl) authEl.classList.add('hidden');
-    if (shellEl) shellEl.classList.remove('hidden');
-    if (typeof window.renderAll === 'function') window.renderAll();
-    if (typeof window.syncPageScrollBounceLock === 'function') window.syncPageScrollBounceLock();
-  }
-
-  function showAuthGateSafe() {
-    const authEl = document.getElementById('firebase-auth-screen');
-    const shellEl = document.getElementById('app-shell');
-    if (shellEl) shellEl.classList.add('hidden');
-    if (authEl) authEl.classList.remove('hidden');
-    if (typeof window.syncPageScrollBounceLock === 'function') window.syncPageScrollBounceLock();
-  }
-
-  // Expose cloud save/restore hook used by saveData()
-  window.saveErpDataToCloud = async function (snapshot) {
-    try {
-      const uid = localStorage.getItem(SESSION_KEY) || 'default_user';
-      const payload = Object.assign({}, snapshot, {
-        _uid: uid,
-        _cloudSavedAt: Date.now()
-      });
-      try {
-        const allClouds = JSON.parse(localStorage.getItem(CLOUD_CACHE_KEY) || '{}');
-        allClouds[uid] = payload;
-        localStorage.setItem(CLOUD_CACHE_KEY, JSON.stringify(allClouds));
-      } catch (e) {}
-
-      // If Firestore SDK is attached on window, persist there too
-      if (window.__MASUFA_FIRESTORE__ && window.__MASUFA_FIRESTORE__.db && window.__MASUFA_FIRESTORE__.setDoc) {
-        const { db, doc, setDoc } = window.__MASUFA_FIRESTORE__;
-        const ref = doc(db, 'users', uid, 'erp', 'state');
-        await setDoc(ref, { payload: JSON.stringify(payload), updatedAt: Date.now() }, { merge: true });
-      }
-    } catch (err) {
-      console.warn('Cloud save fallback:', err);
-    }
-  };
-
-  async function restoreCloudDataForUid(uid) {
-    const key = uid || localStorage.getItem(SESSION_KEY) || 'default_user';
-    let cloudSnapshot = null;
-
-    // 1. Try Firestore if configured
-    try {
-      if (window.__MASUFA_FIRESTORE__ && window.__MASUFA_FIRESTORE__.db && window.__MASUFA_FIRESTORE__.getDoc) {
-        const { db, doc, getDoc } = window.__MASUFA_FIRESTORE__;
-        const ref = doc(db, 'users', key, 'erp', 'state');
-        const snap = await getDoc(ref);
-        if (snap && snap.exists && snap.exists()) {
-          const raw = snap.data().payload;
-          cloudSnapshot = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        }
-      }
-    } catch (e) {}
-
-    // 2. Fallback to local cloud cache keyed by uid
-    if (!cloudSnapshot) {
-      try {
-        const allClouds = JSON.parse(localStorage.getItem(CLOUD_CACHE_KEY) || '{}');
-        if (allClouds && allClouds[key]) cloudSnapshot = allClouds[key];
-      } catch (e) {}
-    }
-
-    const localSnap = typeof window.getErpDataSnapshot === 'function' ? window.getErpDataSnapshot() : null;
-
-    if (cloudSnapshot && hasData(cloudSnapshot)) {
-      const cTime = Number(cloudSnapshot._cloudSavedAt || cloudSnapshot._lastSavedAt || 0);
-      const lTime = Number((localSnap && (localSnap._cloudSavedAt || localSnap._lastSavedAt)) || 0);
-      if (!localSnap || !hasData(localSnap) || cTime >= lTime) {
-        if (typeof window.loadErpDataSnapshot === 'function') {
-          window.loadErpDataSnapshot(cloudSnapshot);
-        }
-      }
-    } else if (localSnap && hasData(localSnap)) {
-      // Seed cloud cache from existing local data so reinstall/login always recovers
-      await window.saveErpDataToCloud(localSnap);
-    }
-  }
-
-  window.restoreCloudData = restoreCloudDataForUid;
-
-  // Handle Sign In form
-  const loginForm = document.getElementById('firebase-login-form');
-  if (loginForm) {
-    loginForm.addEventListener('submit', async function (e) {
-      e.preventDefault();
-      const emailEl = document.getElementById('firebase-login-email');
-      const passEl = document.getElementById('firebase-login-password');
-      const errEl = document.getElementById('firebase-auth-error');
-      const submitBtn = document.getElementById('firebase-login-submit');
-
-      const email = (emailEl && emailEl.value || '').trim().toLowerCase();
-      const password = (passEl && passEl.value || '').trim();
-      if (!email || !password) {
-        if (errEl) { errEl.textContent = 'Enter email and password'; errEl.classList.remove('hidden'); }
-        return;
-      }
-
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="auth-loading-spinner"></span>';
-      }
-      if (errEl) errEl.classList.add('hidden');
-
-      try {
-        const uid = 'user_' + btoa(email).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
-        localStorage.setItem(SESSION_KEY, uid);
-        showAppShellSafe();
-        await restoreCloudDataForUid(uid);
-      } catch (err) {
-        if (errEl) { errEl.textContent = 'Sign in failed'; errEl.classList.remove('hidden'); }
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Sign In';
-        }
-      }
-    });
-  }
-
-  // Handle Sign Out
-  const signOutBtn = document.getElementById('firebase-signout-btn');
-  if (signOutBtn) {
-    signOutBtn.addEventListener('click', function () {
-      try {
-        const snap = typeof window.getErpDataSnapshot === 'function' ? window.getErpDataSnapshot() : null;
-        if (snap && hasData(snap)) window.saveErpDataToCloud(snap);
-      } catch (e) {}
-      try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
-      showAuthGateSafe();
-    });
-  }
-
-  // Password show/hide toggle
-  const togglePwdBtn = document.getElementById('firebase-toggle-password-btn');
-  if (togglePwdBtn) {
-    togglePwdBtn.addEventListener('click', function () {
-      const inp = document.getElementById('firebase-login-password');
-      const eyeOpen = document.getElementById('firebase-eye-open');
-      const eyeSlash = document.getElementById('firebase-eye-slash');
-      if (!inp) return;
-      const show = inp.type === 'password';
-      inp.type = show ? 'text' : 'password';
-      if (eyeOpen) eyeOpen.classList.toggle('hidden', !show);
-      if (eyeSlash) eyeSlash.classList.toggle('hidden', show);
-    });
-  }
-
-  // Boot check
-  document.addEventListener('DOMContentLoaded', async function () {
-    const savedUid = localStorage.getItem(SESSION_KEY);
-    if (savedUid) {
-      showAppShellSafe();
-      await restoreCloudDataForUid(savedUid);
-    } else {
-      showAuthGateSafe();
-    }
-  });
-})();
-</script>
 
 <script>
 (function () {
@@ -14684,7 +14222,7 @@ window.createPdfBlobFromText = createPdfBlobFromText;
         if (!isLoggedIn) {
           showInvalidCredsError();
         }
-      }, 3500);
+      }, 2000);
     }, false);
   }
 })();
