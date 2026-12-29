@@ -1,225 +1,55 @@
-name: Build APK - MaSuFa Poultry Farm
+name: Build MaSuFa PoultryPro APK
 
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
+  push:
+    branches: [ main ]
 
 jobs:
-  build-android:
+  build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Set up Java (JDK 17)
-        uses: actions/setup-java@v5
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Cache Gradle Packages & Wrapper
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/config.xml', '**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
-
-      - name: Install Android SDK Packages
-        run: |
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/16.0/bin:$ANDROID_HOME/platform-tools:$PATH"
-          mkdir -p "$ANDROID_HOME"
-          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-
-      - name: Install Apache Cordova Globally
+      - name: Install Cordova CLI
         run: npm install -g cordova
 
-      - name: Prepare Cordova Project Structure
+      - name: Prepare Cordova project & copy HTML
         run: |
-          set -e
-          rm -rf cordova_app
-          mkdir -p www
+          mkdir -p www res/xml
+          cp MaSuFa_PoultryPro_Login_Red_Error_Final.html www/index.html
+          cat > res/xml/file_paths.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+            <cache-path name="cache" path="." />
+            <external-cache-path name="external_cache" path="." />
+            <external-files-path name="files" path="." />
+          </paths>
+          EOF
 
-          if [ -f "index.html" ]; then
-            cp "index.html" "www/index.html"
-          elif [ -f "MaSuFa_PoultryPro_PDF_Viewer_Ready-v2.html" ]; then
-            cp "MaSuFa_PoultryPro_PDF_Viewer_Ready-v2.html" "www/index.html"
-          elif [ -f "MaSuFa_PoultryPro_Firebase_Restore_Openable.html" ]; then
-            cp "MaSuFa_PoultryPro_Firebase_Restore_Openable.html" "www/index.html"
-          elif [ -f "MaSuFa_PoultryPro_Firebase_Restore.html" ]; then
-            cp "MaSuFa_PoultryPro_Firebase_Restore.html" "www/index.html"
-          else
-            echo "Error: No HTML file found!"
-            exit 1
-          fi
-
-          if [ ! -f "icon.png" ] && [ -f "www/icon.png" ]; then
-            cp "www/icon.png" "icon.png"
-          fi
-
-      - name: Create Cordova App & Add Android Platform
+      - name: Add Android platform & PDF plugins
         run: |
-          set -e
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/16.0/bin:$ANDROID_HOME/platform-tools:$PATH"
+          cordova platform add android || true
+          cordova plugin add cordova-plugin-file --nosave || true
+          cordova plugin add cordova-plugin-file-opener2 --nosave || true
 
-          cordova create cordova_app com.masufa.poultryerp "MaSuFa Poultry Farm"
-          if [ -f "config.xml" ]; then
-            cp config.xml cordova_app/config.xml
-          fi
+      - name: Build Debug APK
+        run: cordova build android --debug
 
-          printf '%s\n' \
-            '{' \
-            '  "android": {' \
-            '    "debug": {' \
-            '      "compileSdkVersion": 34,' \
-            '      "targetSdkVersion": 34,' \
-            '      "minSdkVersion": 24' \
-            '    }' \
-            '  }' \
-            '}' > cordova_app/build.json
-
-          if [ -f "icon.png" ]; then
-            cp icon.png cordova_app/icon.png
-          fi
-          rm -rf cordova_app/www/*
-          cp -r www/* cordova_app/www/
-
-          cd cordova_app
-          cordova platform add android@13.0.0 --no-telemetry
-          cordova plugin add cordova-plugin-file@8.1.3 --no-telemetry || true
-          cordova plugin add cordova-plugin-file-opener2@4.0.0 --no-telemetry || true
-          cordova plugin add cordova-plugin-x-socialsharing@6.0.4 --no-telemetry || true
-          cordova plugin add cordova-plugin-android-permissions@1.1.5 --no-telemetry || true
-          cordova plugin add cordova-plugin-statusbar@2.4.3 --no-telemetry || true
-
-          cat << 'PYEOF' > patch_app.py
-          import os
-
-          idx_path = "www/index.html"
-          if os.path.exists(idx_path):
-              with open(idx_path, "r", encoding="utf-8", errors="ignore") as f:
-                  html = f.read()
-
-              if "cordova.js" not in html and "</head>" in html:
-                  html = html.replace("</head>", '  <script src="cordova.js"></script>\n</head>', 1)
-
-              marker = "/* CORDOVA_PDF_BRIDGE_MASUFA_V1 */"
-              bridge = (
-                  "\n<script>\n" + marker + "\n"
-                  "(function() {\n"
-                  "  function saveBlobToDir(dirEntry, fileName, pdfBlob) {\n"
-                  "    return new Promise(function(resolve, reject) {\n"
-                  "      dirEntry.getFile(fileName, { create: true, exclusive: false }, function(fileEntry) {\n"
-                  "        fileEntry.createWriter(function(writer) {\n"
-                  "          writer.onwriteend = function() { resolve(fileEntry); };\n"
-                  "          writer.onerror = function(err) { reject(err); };\n"
-                  "          writer.write(pdfBlob);\n"
-                  "        }, reject);\n"
-                  "      }, reject);\n"
-                  "    });\n"
-                  "  }\n"
-                  "  window.MSAppNativeBridge = window.MSAppNativeBridge || {};\n"
-                  "  window.MSAppNativeBridge.saveAndOpenPdfFile = async function(fileName, pdfBlob) {\n"
-                  "    var safeName = String(fileName || 'report.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');\n"
-                  "    if (!safeName.toLowerCase().endsWith('.pdf')) safeName += '.pdf';\n"
-                  "    var typedBlob = (pdfBlob && pdfBlob.type === 'application/pdf') ? pdfBlob : new Blob([pdfBlob], { type: 'application/pdf' });\n"
-                  "    if (window.cordova && window.resolveLocalFileSystemURL && window.cordova.file) {\n"
-                  "      var dirs = [\n"
-                  "        window.cordova.file.externalDataDirectory,\n"
-                  "        window.cordova.file.externalCacheDirectory,\n"
-                  "        window.cordova.file.cacheDirectory,\n"
-                  "        window.cordova.file.dataDirectory\n"
-                  "      ].filter(Boolean);\n"
-                  "      for (var i = 0; i < dirs.length; i++) {\n"
-                  "        try {\n"
-                  "          var dirEntry = await new Promise(function(res, rej) { window.resolveLocalFileSystemURL(dirs[i], res, rej); });\n"
-                  "          var entry = await saveBlobToDir(dirEntry, safeName, typedBlob);\n"
-                  "          var uri = entry.toURL ? entry.toURL() : (dirs[i] + safeName);\n"
-                  "          if (window.cordova.plugins && window.cordova.plugins.fileOpener2) {\n"
-                  "            await new Promise(function(res, rej) {\n"
-                  "              window.cordova.plugins.fileOpener2.open(uri, 'application/pdf', { success: res, error: rej });\n"
-                  "            });\n"
-                  "            return true;\n"
-                  "          }\n"
-                  "          if (window.plugins && window.plugins.socialsharing && window.plugins.socialsharing.shareWithOptions) {\n"
-                  "            await new Promise(function(res, rej) {\n"
-                  "              window.plugins.socialsharing.shareWithOptions({ files: [uri], chooserTitle: 'Open or Share PDF' }, res, rej);\n"
-                  "            });\n"
-                  "            return true;\n"
-                  "          }\n"
-                  "        } catch (err) {}\n"
-                  "      }\n"
-                  "    }\n"
-                  "    var url = URL.createObjectURL(typedBlob);\n"
-                  "    var a = document.createElement('a');\n"
-                  "    a.href = url;\n"
-                  "    a.download = safeName;\n"
-                  "    document.body.appendChild(a);\n"
-                  "    a.click();\n"
-                  "    a.remove();\n"
-                  "    setTimeout(function() { URL.revokeObjectURL(url); }, 6000);\n"
-                  "    return true;\n"
-                  "  };\n"
-                  "})();\n</script>\n"
-              )
-
-              if marker not in html:
-                  if "</body>" in html:
-                      html = html.replace("</body>", bridge + "\n</body>", 1)
-                  else:
-                      html = html + bridge
-
-              with open(idx_path, "w", encoding="utf-8") as f:
-                  f.write(html)
-          PYEOF
-          python3 patch_app.py
-          rm -f patch_app.py
-
-          cordova prepare android --no-telemetry
-          cordova plugin list
-
-      - name: Build Debug Android APK
-        run: |
-          set -e
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/16.0/bin:$ANDROID_HOME/platform-tools:$PATH"
-
-          cd cordova_app
-          attempt=1
-          max_attempts=3
-          until cordova build android --debug --no-telemetry -- --gradleArg=-PcdvCompileSdkVersion=34; do
-            if [ "$attempt" -ge "$max_attempts" ]; then
-              echo "Gradle build failed after $max_attempts attempts."
-              exit 1
-            fi
-            wait_sec=$((attempt * 20))
-            echo "Gradle build attempt $attempt failed. Retrying in ${wait_sec}s..."
-            sleep "$wait_sec"
-            attempt=$((attempt + 1))
-          done
-          cd ..
-          APK_FILE=$(find . -type f -name "*.apk" | head -n 1)
-          echo "Found APK: $APK_FILE"
-          cp "$APK_FILE" app-debug.apk
-
-      - name: Upload APK Artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MaSuFa-Poultry-Farm-APK
-          path: app-debug.apk
-          if-no-files-found: error
+          name: MaSuFa-PoultryPro-APK
+          path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
