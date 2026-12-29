@@ -29,7 +29,16 @@ jobs:
       - name: Prepare Cordova project & copy HTML
         run: |
           mkdir -p www res/xml
-          cp MaSuFa_PoultryPro_Login_Red_Error_Final.html www/index.html
+          if [ -f "MaSuFa_PoultryPro_Login_Red_Error_Final.html" ]; then
+            cp MaSuFa_PoultryPro_Login_Red_Error_Final.html www/index.html
+          elif [ -f "MaSuFa_PoultryPro_v2.html" ]; then
+            cp MaSuFa_PoultryPro_v2.html www/index.html
+          elif [ -f "index.html" ]; then
+            cp index.html www/index.html
+          elif [ ! -f "www/index.html" ]; then
+            echo "No HTML source file found in repository root"
+            exit 1
+          fi
           cat > res/xml/file_paths.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <paths xmlns:android="http://schemas.android.com/apk/res/android">
