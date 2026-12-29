@@ -10,11 +10,18 @@
     <content src="index.html" />
 
     <access origin="*" />
+    <access origin="https://*.firebaseapp.com/*" />
+    <access origin="https://*.googleapis.com/*" />
+    <access origin="https://*.firebasestorage.app/*" />
     <allow-navigation href="https://*.firebaseapp.com/*" />
     <allow-navigation href="https://*.googleapis.com/*" />
+    <allow-navigation href="https://*.firebasestorage.app/*" />
+    <allow-navigation href="blob:*" />
+    <allow-navigation href="filesystem:*" />
     <allow-intent href="http://*/*" />
     <allow-intent href="https://*/*" />
     <allow-intent href="content://*/*" />
+    <allow-intent href="file://*/*" />
     <allow-intent href="intent:*" />
     <allow-intent href="tel:*" />
     <allow-intent href="sms:*" />
@@ -54,21 +61,15 @@
             <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
             <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
             <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+            <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+            <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
         </config-file>
 
-        <config-file target="AndroidManifest.xml" parent="/manifest/application">
-            <provider
-                android:name="androidx.core.content.FileProvider"
-                android:authorities="${applicationId}.cdv.core.file.provider"
-                android:exported="false"
-                android:grantUriPermissions="true">
-                <meta-data
-                    android:name="android.support.FILE_PROVIDER_PATHS"
-                    android:resource="@xml/cdv_core_file_provider_paths" />
-            </provider>
+        <config-file mode="merge" parent="/manifest/application" target="AndroidManifest.xml">
+            <uses-library android:name="org.apache.http.legacy" android:required="false" />
         </config-file>
 
-        <config-file target="AndroidManifest.xml" parent="/manifest/queries">
+        <config-file mode="merge" parent="/manifest/queries" target="AndroidManifest.xml">
             <intent>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -82,6 +83,10 @@
             <intent>
                 <action android:name="android.intent.action.SEND" />
                 <data android:mimeType="image/*" />
+            </intent>
+            <intent>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <data android:mimeType="application/pdf" />
             </intent>
             <package android:name="com.whatsapp" />
             <package android:name="com.whatsapp.w4b" />
