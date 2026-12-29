@@ -29,14 +29,14 @@ jobs:
       - name: Prepare Cordova project & copy HTML
         run: |
           mkdir -p www res/xml
-          if [ -f "MaSuFa_PoultryPro_Login_Red_Error_Final.html" ]; then
-            cp MaSuFa_PoultryPro_Login_Red_Error_Final.html www/index.html
-          elif [ -f "MaSuFa_PoultryPro_v2.html" ]; then
-            cp MaSuFa_PoultryPro_v2.html www/index.html
+          if [ -f "MaSuFa_PoultryPro_v4_PDF_Backup_Fix.html" ]; then
+            cp MaSuFa_PoultryPro_v4_PDF_Backup_Fix.html www/index.html
+          elif [ -f "MaSuFa_PoultryPro_v3_Clean_Header.html" ]; then
+            cp MaSuFa_PoultryPro_v3_Clean_Header.html www/index.html
           elif [ -f "index.html" ]; then
             cp index.html www/index.html
           elif [ ! -f "www/index.html" ]; then
-            echo "No HTML source file found in repository root"
+            echo "No HTML source file found"
             exit 1
           fi
           cat > res/xml/file_paths.xml << 'EOF'
@@ -48,11 +48,12 @@ jobs:
           </paths>
           EOF
 
-      - name: Add Android platform & PDF plugins
+      - name: Add Android platform & plugins
         run: |
           cordova platform add android || true
           cordova plugin add cordova-plugin-file --nosave || true
           cordova plugin add cordova-plugin-file-opener2 --nosave || true
+          cordova plugin add cordova-plugin-x-socialsharing --nosave || true
 
       - name: Build Debug APK
         run: cordova build android --debug
