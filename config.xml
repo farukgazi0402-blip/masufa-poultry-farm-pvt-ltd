@@ -2,7 +2,7 @@
 <widget id="com.masufa.poultryerp" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0">
     <name>MaSuFa Poultry Farm</name>
     <description>
-        MaSuFa Poultry Farm Pvt. Ltd. Broiler Farm and Business ERP with Firestore Cloud Sync, Vector PDF generation, file opening, and sharing support.
+        MaSuFa Poultry Farm Pvt. Ltd. Broiler Farm and Business ERP with Firestore Cloud Sync, Vector PDF generation, text backup/restore, file opening, and sharing support.
     </description>
     <author email="support@masufapoultry.local" href="https://masufa-poultry-farm-pvt-ltd.firebaseapp.com">
         MaSuFa Poultry Farm Pvt. Ltd.
@@ -77,8 +77,17 @@
                 <data android:scheme="content" android:mimeType="application/pdf" />
             </intent>
             <intent>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="text/plain" />
+            </intent>
+            <intent>
                 <action android:name="android.intent.action.SEND" />
                 <data android:mimeType="application/pdf" />
+            </intent>
+            <intent>
+                <action android:name="android.intent.action.SEND" />
+                <data android:mimeType="text/plain" />
             </intent>
             <intent>
                 <action android:name="android.intent.action.SEND" />
