@@ -10009,10 +10009,28 @@ ${xrefPos}
             const safeName = String(filename || 'MaSuFa_Report.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
             const finalName = safeName.toLowerCase().endsWith('.pdf') ? safeName : safeName + '.pdf';
 
-            if (window.cordova && window.resolveLocalFileSystemURL && window.plugins && window.plugins.socialsharing) {
-                try {
-                    const baseDir = (window.cordova.file && (window.cordova.file.cacheDirectory || window.cordova.file.externalCacheDirectory || window.cordova.file.dataDirectory)) || '';
-                    if (baseDir) {
+            if (!pdfBlob || pdfBlob.size < 100) {
+                if (typeof showToast === 'function') showToast('PDF তৈরি হয়নি');
+                return false;
+            }
+
+            // Ensure MIME type is strictly application/pdf
+            const typedBlob = (pdfBlob.type === 'application/pdf')
+                ? pdfBlob
+                : new Blob([pdfBlob], { type: 'application/pdf' });
+
+            // 1. Cordova Android Native Path: Save file -> Open with Google Drive / PDF Viewer (fileOpener2) -> Share fallback (SocialSharing)
+            if (window.cordova && window.resolveLocalFileSystemURL) {
+                const dirs = [
+                    window.cordova.file && window.cordova.file.externalCacheDirectory,
+                    window.cordova.file && window.cordova.file.cacheDirectory,
+                    window.cordova.file && window.cordova.file.externalDataDirectory,
+                    window.cordova.file && window.cordova.file.dataDirectory
+                ].filter(Boolean);
+
+                for (let i = 0; i < dirs.length; i++) {
+                    try {
+                        const baseDir = dirs[i];
                         const dirEntry = await new Promise((resolve, reject) => {
                             window.resolveLocalFileSystemURL(baseDir, resolve, reject);
                         });
@@ -10023,27 +10041,57 @@ ${xrefPos}
                             fileEntry.createWriter(writer => {
                                 writer.onwriteend = resolve;
                                 writer.onerror = reject;
-                                writer.write(pdfBlob);
+                                writer.write(typedBlob);
                             }, reject);
                         });
                         const nativeUri = fileEntry.toURL ? fileEntry.toURL() : (baseDir + finalName);
-                        await new Promise((resolve, reject) => {
-                            window.plugins.socialsharing.shareWithOptions({
-                                files: [nativeUri],
-                                chooserTitle: 'Share PDF Report'
-                            }, resolve, reject);
-                        });
-                        if (typeof showToast === 'function') showToast('PDF SHARED');
-                        return true;
+
+                        // A. Try opening directly in Google Drive PDF Viewer / Adobe / System PDF Viewer
+                        if (window.cordova.plugins && window.cordova.plugins.fileOpener2) {
+                            try {
+                                await new Promise((resolve, reject) => {
+                                    window.cordova.plugins.fileOpener2.open(
+                                        nativeUri,
+                                        'application/pdf',
+                                        {
+                                            error: function (err) { reject(err); },
+                                            success: function () { resolve(true); }
+                                        }
+                                    );
+                                });
+                                if (typeof showToast === 'function') showToast('PDF ওপেন হয়েছে');
+                                return true;
+                            } catch (openErr) {
+                                console.warn('fileOpener2 fallback to share:', openErr);
+                            }
+                        }
+
+                        // B. Fallback: Share real PDF binary (never plain text) via SocialSharing
+                        if (window.plugins && window.plugins.socialsharing) {
+                            await new Promise((resolve, reject) => {
+                                window.plugins.socialsharing.shareWithOptions({
+                                    files: [nativeUri],
+                                    chooserTitle: 'Open or Share PDF'
+                                }, resolve, reject);
+                            });
+                            if (typeof showToast === 'function') showToast('PDF শেয়ার হয়েছে');
+                            return true;
+                        }
+                    } catch (dirErr) {
+                        console.warn('Cordova dir write failed:', dirs[i], dirErr);
                     }
-                } catch (cordovaErr) {}
+                }
             }
 
+            // 2. Web Share API with real PDF File object (no plain text fallback)
             try {
                 if (typeof File !== 'undefined' && navigator.share) {
-                    const fileObj = new File([pdfBlob], finalName, { type: 'application/pdf' });
+                    const fileObj = new File([typedBlob], finalName, { type: 'application/pdf' });
                     if (!navigator.canShare || navigator.canShare({ files: [fileObj] })) {
-                        await navigator.share({ files: [fileObj], title: finalName });
+                        await navigator.share({
+                            files: [fileObj],
+                            title: finalName
+                        });
                         return true;
                     }
                 }
@@ -10051,21 +10099,29 @@ ${xrefPos}
                 if (shareErr && shareErr.name === 'AbortError') return true;
             }
 
+            // 3. Browser fallback: Open PDF in new tab or trigger direct .pdf download
             try {
-                const dlUrl = URL.createObjectURL(pdfBlob);
+                const dlUrl = URL.createObjectURL(typedBlob);
                 const a = document.createElement('a');
                 a.href = dlUrl;
                 a.download = finalName;
+                a.target = '_blank';
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
-                setTimeout(() => URL.revokeObjectURL(dlUrl), 8000);
-                if (typeof showToast === 'function') showToast('PDF DOWNLOADED');
+                setTimeout(() => URL.revokeObjectURL(dlUrl), 10000);
+                if (typeof showToast === 'function') showToast('PDF ডাউনলোড হয়েছে');
                 return true;
             } catch (dlErr) {
                 return false;
             }
         }
+
+        // Unified bridge so all existing PDF buttons (Ledger, Suppliers, Batch, Feed, etc.) open in Google Drive / PDF Viewers
+        window.MSAppNativeBridge = window.MSAppNativeBridge || {};
+        window.MSAppNativeBridge.saveAndOpenPdfFile = function (fileName, pdfBlob) {
+            return writeAndShareRealPdfBinary(pdfBlob, fileName);
+        };
 
         async function generateAndSharePdfFromHTML(reportHTML, filenameBase = 'MaSuFa-Report') {
             if (!reportHTML) {
