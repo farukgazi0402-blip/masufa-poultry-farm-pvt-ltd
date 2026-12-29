@@ -3841,12 +3841,8 @@ function renderBatchDetailsPage() {
                     const dateSet = new Set([
                         ...Object.keys(dMortMap),
                         ...Object.keys(dFeedMap),
-                        ...Object.keys(dSaleBirdsMap),
-                        ...Object.keys(dBoughtKgMap)
+                        ...Object.keys(dSaleBirdsMap)
                     ]);
-                    if (dateSet.size === 0 && batch.date) {
-                        dateSet.add(batch.date);
-                    }
                     const sortedAscDates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
 
                     let runningOpening = placedTotal;
@@ -10179,48 +10175,16 @@ ${xrefPos}
                 return;
             }
             const filename = filenameBase.toLowerCase().endsWith('.pdf') ? filenameBase : filenameBase + '.pdf';
-            let pdfBlob = null;
+            const pdfBlob = (typeof buildFallbackPdfBlobFromHtml === 'function')
+                ? buildFallbackPdfBlobFromHtml(reportHTML, filename)
+                : new Blob([reportHTML], { type: 'application/pdf' });
 
-            try {
-                const ready = (typeof ensureHtml2PdfLoaded === 'function') ? await ensureHtml2PdfLoaded() : false;
-                if (ready && typeof window.html2pdf === 'function') {
-                    const host = document.createElement('div');
-                    host.style.cssText = 'position:fixed;left:-10000px;top:0;width:770px;max-width:770px;background:#fff;color:#111827;z-index:-1;box-sizing:border-box;overflow:visible;';
-                    host.innerHTML = reportHTML;
-                    document.body.appendChild(host);
-                    try {
-                        const worker = window.html2pdf().set({
-                            margin: [8, 8, 8, 8],
-                            filename,
-                            image: { type: 'jpeg', quality: 0.96 },
-                            html2canvas: { scale: 2, useCORS: true, logging: false },
-                            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-                        }).from(host);
-                        pdfBlob = await worker.outputPdf('blob');
-                    } finally {
-                        try { host.remove(); } catch (err) {}
-                    }
-                }
-            } catch (e) {
-                pdfBlob = null;
+            if (typeof openPdfBlobInViewer === 'function') {
+                openPdfBlobInViewer(pdfBlob, filename);
+                return;
             }
-
-            if (!pdfBlob || pdfBlob.size < 100) {
-                pdfBlob = buildFallbackPdfBlobFromHtml(reportHTML, filename);
-            }
-
             if (window.MSAppNativeBridge && typeof window.MSAppNativeBridge.saveAndOpenPdfFile === 'function') {
                 await window.MSAppNativeBridge.saveAndOpenPdfFile(filename, pdfBlob);
-                return;
-            }
-
-            if (typeof writeAndShareRealPdfBinary === 'function') {
-                await writeAndShareRealPdfBinary(pdfBlob, filename);
-                return;
-            }
-
-            if (typeof printA4ReportSheet === 'function') {
-                printA4ReportSheet();
             }
         }
 
@@ -12435,39 +12399,117 @@ window.addEventListener('storage', (ev) => {
     var tab = String(window._batchHistoryCat || "DAILY ENTRY").toUpperCase();
     var bagKg = window.BAG_WEIGHT_KG || 50;
     var rows = [], headers = [], weights = [], totalLine = "";
+
+    function formatDateWithTime(item, fallbackDate) {
+      var dStr = fmtDate((item && item.date) || fallbackDate || "");
+      var tStr = "";
+      if (typeof getEntryTime === "function") {
+        tStr = getEntryTime(item || {});
+      }
+      if (!tStr && typeof formatTimeWithSeconds === "function") {
+        tStr = formatTimeWithSeconds((item && item.id) || "");
+      }
+      return tStr ? (dStr + "\n" + tStr) : dStr;
+    }
+
     if (tab === "FEED") {
       var raw = (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).slice().sort(compareItemsDateWiseDesc);
-      rows = raw.map(function (p) { return [fmtDate(p.date), (p.type || "MASH") + (p.company ? " - " + p.company : ""), p.supplier || "DIRECT", p.bags + " Bags", fmtINR(Number(p.bags || 0) * Number(p.rate || 0))]; });
-      headers = ["DATE", "MASH & COMPANY", "SUPPLIER", "BAGS", "AMOUNT"]; weights = [19, 29, 22, 13, 17];
+      rows = raw.map(function (p) {
+        return [
+          formatDateWithTime(p, p.date),
+          (p.type || "MASH") + (p.company ? " - " + p.company : ""),
+          p.supplier || "DIRECT",
+          p.bags + " Bags",
+          fmtINR(Number(p.bags || 0) * Number(p.rate || 0))
+        ];
+      });
+      headers = ["DATE", "MASH & COMPANY", "SUPPLIER", "BAGS", "AMOUNT"];
+      weights = [20, 28, 22, 13, 17];
       totalLine = "TOTAL FEED: " + (m.feedSentBags || 0) + " Bags";
     } else if (tab === "SALES") {
       var rawS = (appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).slice().sort(compareItemsDateWiseDesc);
-      rows = rawS.map(function (s) { return [fmtDate(s.date), s.customer || "CUSTOMER", String(s.birds || 0), (s.weightKg || 0) + " Kg @ Rs." + (s.ratePerKg || 0), fmtINR(s.totalAmount) + " (" + (s.status || "DUE") + ")"]; });
-      headers = ["DATE", "CUSTOMER", "QTY", "WEIGHT & RATE", "AMOUNT"]; weights = [19, 27, 11, 22, 21];
+      rows = rawS.map(function (s) {
+        return [
+          formatDateWithTime(s, s.date),
+          s.customer || "CUSTOMER",
+          String(s.birds || 0),
+          (s.weightKg || 0) + " Kg @ Rs." + (s.ratePerKg || 0),
+          fmtINR(s.totalAmount) + " (" + (s.status || "DUE") + ")"
+        ];
+      });
+      headers = ["DATE", "CUSTOMER", "QTY", "WEIGHT & RATE", "AMOUNT"];
+      weights = [20, 26, 11, 22, 21];
       totalLine = "TOTAL SALES: " + fmtINR(m.revenue || 0);
     } else {
       var placed = Number(batch.initialChicks) || 0;
-      var dMort = {}, dFeed = {}, dSale = {}, dBought = {};
-      (appData.mortalities || []).filter(function (x) { return x.batchId === batch.id; }).forEach(function (x) { dMort[toIsoDate(x.date)] = (dMort[toIsoDate(x.date)] || 0) + (Number(x.count) || 0); });
-      (appData.feedConsumption || []).filter(function (c) { return c.batchId === batch.id; }).forEach(function (c) { var k = toIsoDate(c.date); dFeed[k] = +((dFeed[k] || 0) + (typeof c.kg === "number" ? Number(c.kg) : Number(c.bags || 0) * bagKg)).toFixed(1); });
-      (appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).forEach(function (s) { var k = toIsoDate(s.date); dSale[k] = (dSale[k] || 0) + (Number(s.birds) || 0); });
-      (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).forEach(function (p) { var k = toIsoDate(p.date); dBought[k] = +((dBought[k] || 0) + Number(p.bags || 0) * bagKg).toFixed(1); });
-      var setD = {}; [dMort, dFeed, dSale, dBought].forEach(function (o) { Object.keys(o).forEach(function (k) { setD[k] = 1; }); });
-      var asc = Object.keys(setD).sort(), openB = placed, runM = 0, stockKg = 0, tmp = [];
-      asc.forEach(function (dt) {
-        var dm = dMort[dt] || 0; runM += dm; var ds = dSale[dt] || 0; var closeB = Math.max(0, openB - dm - ds);
-        var eaten = dFeed[dt] || 0; stockKg = Math.max(0, +((stockKg + (dBought[dt] || 0)) - eaten).toFixed(1));
-        var gm = openB > 0 ? Math.round((eaten * 1000) / openB) : 0;
-        tmp.push([fmtDate(dt), String(openB), dm + " (" + runM + ")", String(ds), String(closeB), eaten + " Kg (" + gm + "g/b)", stockKg + " Kg"]);
-        openB = closeB;
+      var dMort = {}, dMortTime = {}, dFeed = {}, dFeedTime = {}, dSale = {}, dSaleTime = {}, dBought = {};
+      (appData.mortalities || []).filter(function (x) { return x.batchId === batch.id; }).forEach(function (x) {
+        var k = toIsoDate(x.date);
+        dMort[k] = (dMort[k] || 0) + (Number(x.count) || 0);
+        var t = (typeof getEntryTime === "function") ? getEntryTime(x) : "";
+        if (t) dMortTime[k] = t;
       });
-      rows = tmp.reverse();
-      headers = ["DATE", "OPEN", "MORT", "SALE", "CLOSE", "INTAKE", "BAL FEED"]; weights = [15, 11, 15, 10, 11, 21, 17];
-      totalLine = "LIVE BIRDS: " + (m.liveBirds || 0);
+      (appData.feedConsumption || []).filter(function (c) { return c.batchId === batch.id; }).forEach(function (c) {
+        var k = toIsoDate(c.date);
+        dFeed[k] = +((dFeed[k] || 0) + (typeof c.kg === "number" ? Number(c.kg) : Number(c.bags || 0) * bagKg)).toFixed(1);
+        var t = (typeof getEntryTime === "function") ? getEntryTime(c) : "";
+        if (t) dFeedTime[k] = t;
+      });
+      (appData.sales || []).filter(function (s) { return s.batchId === batch.id; }).forEach(function (s) {
+        var k = toIsoDate(s.date);
+        dSale[k] = (dSale[k] || 0) + (Number(s.birds) || 0);
+        var t = (typeof getEntryTime === "function") ? getEntryTime(s) : "";
+        if (t) dSaleTime[k] = t;
+      });
+      (appData.feedPurchases || []).filter(function (p) { return p.batchId === batch.id; }).forEach(function (p) {
+        var k = toIsoDate(p.date);
+        dBought[k] = +((dBought[k] || 0) + Number(p.bags || 0) * bagKg).toFixed(1);
+      });
+      var setD = {}; [dMort, dFeed, dSale].forEach(function (o) { Object.keys(o).forEach(function (k) { if (k) setD[k] = 1; }); });
+      var datesAsc = Object.keys(setD).sort();
+      var openB = placed, totM = 0, balF = 0, ascRows = [];
+      for (var i = 0; i < datesAsc.length; i++) {
+        var dt = datesAsc[i], dm = dMort[dt] || 0, ds = dSale[dt] || 0, df = dFeed[dt] || 0, db = dBought[dt] || 0;
+        totM += dm;
+        var cl = Math.max(0, openB - dm - ds);
+        balF = Math.max(0, +((balF + db) - df).toFixed(1));
+        var gpb = openB > 0 ? Math.round((df * 1000) / openB) : 0;
+        var dailyPct = openB > 0 ? ((dm / openB) * 100).toFixed(2) : "0.00";
+        var totalPct = placed > 0 ? ((totM / placed) * 100).toFixed(2) : "0.00";
+        var timeVal = dMortTime[dt] || dFeedTime[dt] || dSaleTime[dt] || (typeof getEntryTime === "function" ? getEntryTime(batch) : "");
+        var dateWithTime = fmtDate(dt) + (timeVal ? "\n" + timeVal : "");
+        ascRows.push([
+          dateWithTime,
+          String(openB),
+          dm + " (" + dailyPct + "%)  |  " + totM + " (" + totalPct + "%)",
+          String(ds),
+          String(cl),
+          df + " Kg (" + gpb + "g/b)",
+          balF + " Kg"
+        ]);
+        openB = cl;
+      }
+      rows = ascRows.reverse();
+      headers = ["DATE", "OPEN", "MORTALITY\nDAILY | TOTAL", "SALE", "CLOSE", "INTAKE", "BAL FEED"];
+      weights = [19, 8, 25, 8, 9, 18, 13];
+      var placedTotal = Number(batch.initialChicks) || 0;
+      var deadTotal = (m.dead !== undefined) ? Number(m.dead) : totM;
+      var liveTotal = (m.liveBirds !== undefined) ? Number(m.liveBirds) : openB;
+      var mortPctTotal = placedTotal > 0 ? ((deadTotal / placedTotal) * 100).toFixed(2) : "0.00";
+      var livePctTotal = placedTotal > 0 ? ((liveTotal / placedTotal) * 100).toFixed(2) : "0.00";
+      var feedKgTotal = (m.feedEatenKg !== undefined) ? Number(m.feedEatenKg) : 0;
+      var feedBagsTotal = (m.feedEatenBags !== undefined) ? Number(m.feedEatenBags) : +(feedKgTotal / bagKg).toFixed(2);
+      var feedPerBirdKg = placedTotal > 0 ? (feedKgTotal / placedTotal).toFixed(2) : "0.00";
+      var feedPerBirdGm = placedTotal > 0 ? Math.round((feedKgTotal * 1000) / placedTotal) : 0;
+      totalLine =
+        "LIVE: " + liveTotal + " (" + livePctTotal + "%) | " +
+        "MORT: " + deadTotal + " (" + mortPctTotal + "%) | " +
+        "FEED: " + feedKgTotal + " Kg (" + feedBagsTotal + "B) | " +
+        "PER BIRD: " + feedPerBirdKg + " Kg (" + feedPerBirdGm + "g)";
     }
-    await window.MSAppNativeBridge.saveAndOpenPdfFile((batch.name || "BATCH").replace(/[^a-zA-Z0-9_-]/g, "_") + "_" + tab.replace(/\s+/g, "_") + ".pdf", buildMasufaVectorPdfBlob(batch.name + " - " + tab + " REPORT", headers, weights, rows, totalLine));
+    var blob = buildTablePdfBlob(batch.name + " - " + tab + " REPORT", headers, weights, rows, totalLine);
+    await saveAndOpenPdf(batch.name.replace(/[^a-zA-Z0-9_-]/g, "_") + "_" + tab.replace(/\s+/g, "_") + ".pdf", blob);
   };
-
   window.openSingleSupplierA4Pdf = async function () {
     try {
       var supName = String(window._selectedSupplierDetailName || (document.getElementById("sup-detail-name-title") && document.getElementById("sup-detail-name-title").textContent) || "SUPPLIER").trim().toUpperCase();
@@ -13507,23 +13549,72 @@ Notes: ' + (p.notes || p.method || 'PAYMENT') + '
     return new Blob([bytes], { type: 'application/pdf' });
   }
 
-  function openPdfBlobInViewer(blob, fileName) {
+function openPdfBlobInViewer(blob, fileName) {
     const safeName = (fileName || 'Report.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
-    if (window.MSAppNativeBridge && typeof window.MSAppNativeBridge.saveAndOpenPdfFile === 'function') {
-      window.MSAppNativeBridge.saveAndOpenPdfFile(safeName, blob);
+    const finalName = safeName.toLowerCase().endsWith('.pdf') ? safeName : safeName + '.pdf';
+    const pdfBlob = (blob && blob.type === 'application/pdf')
+      ? blob
+      : new Blob([blob], { type: 'application/pdf' });
+
+    // In Cordova Android: save real vector PDF file & open chooser (Google Drive PDF Viewer, Adobe, etc.)
+    if (window.cordova && window.resolveLocalFileSystemURL) {
+      const dirs = [
+        window.cordova.file && window.cordova.file.externalCacheDirectory,
+        window.cordova.file && window.cordova.file.cacheDirectory,
+        window.cordova.file && window.cordova.file.externalDataDirectory,
+        window.cordova.file && window.cordova.file.dataDirectory
+      ].filter(Boolean);
+
+      (async function () {
+        for (let i = 0; i < dirs.length; i++) {
+          try {
+            const dirEntry = await new Promise((res, rej) => window.resolveLocalFileSystemURL(dirs[i], res, rej));
+            const fileEntry = await new Promise((res, rej) => dirEntry.getFile(finalName, { create: true, exclusive: false }, res, rej));
+            await new Promise((res, rej) => {
+              fileEntry.createWriter(w => {
+                w.onwriteend = res;
+                w.onerror = rej;
+                w.write(pdfBlob);
+              }, rej);
+            });
+            const uri = fileEntry.toURL ? fileEntry.toURL() : (dirs[i] + finalName);
+            // Prefer fileOpener2 chooser so Google Drive PDF Viewer / Adobe / PDF viewers appear
+            if (window.cordova.plugins && window.cordova.plugins.fileOpener2) {
+              await new Promise((res, rej) => {
+                window.cordova.plugins.fileOpener2.showOpenWithDialog
+                  ? window.cordova.plugins.fileOpener2.showOpenWithDialog(uri, 'application/pdf', { success: res, error: rej })
+                  : window.cordova.plugins.fileOpener2.open(uri, 'application/pdf', { success: res, error: rej });
+              });
+              return;
+            }
+            if (window.plugins && window.plugins.socialsharing && window.plugins.socialsharing.shareWithOptions) {
+              await new Promise((res, rej) => {
+                window.plugins.socialsharing.shareWithOptions({ files: [uri], chooserTitle: 'Open PDF with' }, res, rej);
+              });
+              return;
+            }
+          } catch (e) {}
+        }
+      })();
       return;
     }
-    const url = URL.createObjectURL(blob);
+
+    if (window.MSAppNativeBridge && typeof window.MSAppNativeBridge.saveAndOpenPdfFile === 'function') {
+      window.MSAppNativeBridge.saveAndOpenPdfFile(finalName, pdfBlob);
+      return;
+    }
+
+    const url = URL.createObjectURL(pdfBlob);
     const win = window.open(url, '_blank');
     if (!win) {
       const a = document.createElement('a');
       a.href = url;
-      a.download = safeName;
+      a.download = finalName;
       document.body.appendChild(a);
       a.click();
       a.remove();
     }
-    setTimeout(() => URL.revokeObjectURL(url), 3500);
+    setTimeout(() => URL.revokeObjectURL(url), 6000);
   }
 window.createPdfBlobFromText = createPdfBlobFromText;
   window.openPdfBlobInViewer = openPdfBlobInViewer;
@@ -13818,13 +13909,18 @@ window.createPdfBlobFromText = createPdfBlobFromText;
   }
 
   function showAuthError(msg) {
-    const errEl = document.getElementById("firebase-auth-error");
-    if (errEl) {
-      errEl.textContent = msg || "Invalid username & password";
-      errEl.classList.remove("hidden");
+      if (typeof setAuthLoading === "function") setAuthLoading(false);
+      var sb = document.getElementById("firebase-login-submit");
+      if (sb) { sb.disabled = false; sb.textContent = "Sign In"; }
+      var em = document.getElementById("firebase-login-email");
+      var pw = document.getElementById("firebase-login-password");
+      if (em) em.disabled = false;
+      if (pw) pw.disabled = false;
+      if (errEl) {
+        errEl.textContent = msg || "Wrong user or password";
+        errEl.classList.remove("hidden");
+      }
     }
-    setAuthLoading(false);
-  }
 
   function showAppShell() {
     const authScreen = document.getElementById("firebase-auth-screen");
@@ -14019,7 +14115,12 @@ window.createPdfBlobFromText = createPdfBlobFromText;
       setAuthLoading(true, "Signing in...");
 
       try {
-        const cred = await signInWithEmailAndPassword(auth, email, pass);
+        const cred = await Promise.race([
+          signInWithEmailAndPassword(auth, email, pass),
+          new Promise(function (_, reject) {
+            setTimeout(function () { reject(new Error("AUTH_TIMEOUT")); }, 6000);
+          })
+        ]);
         activeUser = cred.user;
         try {
           localStorage.setItem("MASUFA_AUTH_SESSION_V1", cred.user.uid);
@@ -14051,7 +14152,14 @@ window.createPdfBlobFromText = createPdfBlobFromText;
         })();
       } catch (err) {
         console.error("Firebase sign-in error:", err);
-        showAuthError("Invalid username & password");
+        if (typeof setAuthLoading === "function") setAuthLoading(false);
+        var submitBtnEl = document.getElementById("firebase-login-submit");
+        if (submitBtnEl) { submitBtnEl.disabled = false; submitBtnEl.textContent = "Sign In"; }
+        var emailInp = document.getElementById("firebase-login-email");
+        var passInp = document.getElementById("firebase-login-password");
+        if (emailInp) emailInp.disabled = false;
+        if (passInp) passInp.disabled = false;
+        showAuthError("Wrong user or password");
       }
     }, true);
   }
