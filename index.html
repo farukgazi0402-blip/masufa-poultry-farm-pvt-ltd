@@ -10123,36 +10123,102 @@ ${xrefPos}
             return writeAndShareRealPdfBinary(pdfBlob, fileName);
         };
 
+        
+        function buildFallbackPdfBlobFromHtml(reportHTML, filename) {
+            const tmp = document.createElement('div');
+            tmp.innerHTML = String(reportHTML || '');
+            const rawText = (tmp.innerText || tmp.textContent || filename || 'MaSuFa Report')
+                .replace(/\r\n/g, '\n')
+                .replace(/[^\x20-\x7E\n]/g, ' ');
+            const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 48);
+
+            function escPdf(s) {
+                return String(s || '').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').slice(0, 92);
+            }
+
+            const ops = ['BT /F1 10 Tf 36 800 Td 14 TL'];
+            lines.forEach((line, idx) => {
+                if (idx === 0) {
+                    ops.push('(' + escPdf(line) + ') Tj');
+                } else {
+                    ops.push('T* (' + escPdf(line) + ') Tj');
+                }
+            });
+            ops.push('ET');
+            const stream = ops.join('\n') + '\n';
+
+            const objs = [
+                '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+                '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+                '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n',
+                '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+                '5 0 obj\n<< /Length ' + stream.length + ' >>\nstream\n' + stream + 'endstream\nendobj\n'
+            ];
+
+            let pdf = '%PDF-1.4\n';
+            const offsets = [0];
+            for (let i = 0; i < objs.length; i++) {
+                offsets.push(pdf.length);
+                pdf += objs[i];
+            }
+            const xref = pdf.length;
+            pdf += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n';
+            for (let i = 1; i <= objs.length; i++) {
+                pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+            }
+            pdf += 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+
+            const bytes = new Uint8Array(pdf.length);
+            for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
+            return new Blob([bytes], { type: 'application/pdf' });
+        }
+
         async function generateAndSharePdfFromHTML(reportHTML, filenameBase = 'MaSuFa-Report') {
             if (!reportHTML) {
                 if (typeof showToast === 'function') showToast('NO REPORT DATA TO EXPORT');
                 return;
             }
             const filename = filenameBase.toLowerCase().endsWith('.pdf') ? filenameBase : filenameBase + '.pdf';
-            const ready = await ensureHtml2PdfLoaded();
-            if (ready && typeof window.html2pdf === 'function') {
-                const host = document.createElement('div');
-                host.style.cssText = 'position:fixed;left:-10000px;top:0;width:770px;max-width:770px;background:#fff;color:#111827;z-index:-1;box-sizing:border-box;overflow:visible;';
-                host.innerHTML = reportHTML;
-                document.body.appendChild(host);
-                try {
-                    const worker = window.html2pdf().set({
-                        margin: [8, 8, 8, 8],
-                        filename,
-                        image: { type: 'jpeg', quality: 0.96 },
-                        html2canvas: { scale: 2, useCORS: true, logging: false },
-                        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-                    }).from(host);
-                    const pdfBlob = await worker.outputPdf('blob');
-                    if (pdfBlob && pdfBlob.size > 0) {
-                        await writeAndShareRealPdfBinary(pdfBlob, filename);
-                        return;
+            let pdfBlob = null;
+
+            try {
+                const ready = (typeof ensureHtml2PdfLoaded === 'function') ? await ensureHtml2PdfLoaded() : false;
+                if (ready && typeof window.html2pdf === 'function') {
+                    const host = document.createElement('div');
+                    host.style.cssText = 'position:fixed;left:-10000px;top:0;width:770px;max-width:770px;background:#fff;color:#111827;z-index:-1;box-sizing:border-box;overflow:visible;';
+                    host.innerHTML = reportHTML;
+                    document.body.appendChild(host);
+                    try {
+                        const worker = window.html2pdf().set({
+                            margin: [8, 8, 8, 8],
+                            filename,
+                            image: { type: 'jpeg', quality: 0.96 },
+                            html2canvas: { scale: 2, useCORS: true, logging: false },
+                            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                        }).from(host);
+                        pdfBlob = await worker.outputPdf('blob');
+                    } finally {
+                        try { host.remove(); } catch (err) {}
                     }
-                } catch (e) {}
-                finally {
-                    try { host.remove(); } catch (err) {}
                 }
+            } catch (e) {
+                pdfBlob = null;
             }
+
+            if (!pdfBlob || pdfBlob.size < 100) {
+                pdfBlob = buildFallbackPdfBlobFromHtml(reportHTML, filename);
+            }
+
+            if (window.MSAppNativeBridge && typeof window.MSAppNativeBridge.saveAndOpenPdfFile === 'function') {
+                await window.MSAppNativeBridge.saveAndOpenPdfFile(filename, pdfBlob);
+                return;
+            }
+
+            if (typeof writeAndShareRealPdfBinary === 'function') {
+                await writeAndShareRealPdfBinary(pdfBlob, filename);
+                return;
+            }
+
             if (typeof printA4ReportSheet === 'function') {
                 printA4ReportSheet();
             }
