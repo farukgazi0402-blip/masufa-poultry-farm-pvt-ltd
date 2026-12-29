@@ -19,6 +19,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: "gradle"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -30,6 +31,7 @@ jobs:
 
       - name: Prepare Cordova project and copy web/icon files
         run: |
+          set -e
           if [ -f "config.xml" ]; then
             TARGET_DIR="."
             mkdir -p "$TARGET_DIR/www"
@@ -41,6 +43,8 @@ jobs:
           rm -rf "$TARGET_DIR/www"/*
           if [ -f "index.html" ]; then
             cp "index.html" "$TARGET_DIR/www/index.html"
+          elif [ -f "MaSuFa_PoultryPro_Firebase_Restore.html" ]; then
+            cp "MaSuFa_PoultryPro_Firebase_Restore.html" "$TARGET_DIR/www/index.html"
           elif [ -f "MaSuFa_Poultry_Farm_ERP_GitHub_Ready.html" ]; then
             cp "MaSuFa_Poultry_Farm_ERP_GitHub_Ready.html" "$TARGET_DIR/www/index.html"
           else
@@ -59,21 +63,32 @@ jobs:
 
       - name: Add Android platform and Cordova plugins
         run: |
+          set -e
           cd "$WORK_DIR"
 
           if [ ! -d "platforms/android" ]; then
             cordova platform add android@13.0.0 --no-telemetry
           fi
 
-          cordova plugin add cordova-plugin-file@8.1.0 --no-telemetry
-          cordova plugin add cordova-plugin-file-opener2@4.0.0 --no-telemetry
-          cordova plugin add cordova-plugin-x-socialsharing@6.0.4 --no-telemetry
-          cordova plugin add cordova-plugin-android-permissions@1.1.5 --no-telemetry
-          cordova plugin add cordova-plugin-statusbar@2.4.3 --no-telemetry
+          add_plugin_if_missing() {
+            local pkg="$1"
+            local spec="$2"
+            if ! cordova plugin list 2>/dev/null | grep -q "$pkg"; then
+              cordova plugin add "$spec" --no-telemetry
+            fi
+          }
+
+          add_plugin_if_missing "cordova-plugin-file" "cordova-plugin-file@8.1.0"
+          add_plugin_if_missing "cordova-plugin-file-opener2" "cordova-plugin-file-opener2@4.0.0"
+          add_plugin_if_missing "cordova-plugin-x-socialsharing" "cordova-plugin-x-socialsharing@6.0.4"
+          add_plugin_if_missing "cordova-plugin-android-permissions" "cordova-plugin-android-permissions@1.1.5"
+          add_plugin_if_missing "cordova-plugin-statusbar" "cordova-plugin-statusbar@2.4.3"
 
       - name: Build Android APK
         run: |
+          set -e
           cd "$WORK_DIR"
+          rm -rf platforms/android/app/build/outputs/apk/debug/*.apk
           cordova prepare android --no-telemetry
           cordova build android --debug --no-telemetry
 
@@ -81,6 +96,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MaSuFa-Poultry-Farm-APK
+          if-no-files-found: error
           path: |
             **/platforms/android/app/build/outputs/apk/debug/*.apk
             !**/build/intermediates/**
