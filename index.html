@@ -552,9 +552,18 @@
                 <p id="app-lock-subtitle" class="text-xs font-bold text-slate-500 mt-1">Unlock to open dashboard</p>
             </div>
             <div id="app-lock-pin-area" class="hidden space-y-2.5">
-                <input type="password" inputmode="numeric" maxlength="4" id="app-lock-pin-entry" placeholder="Enter 4-digit PIN"
-                    onkeyup="if(event.key==='Enter') verifyAppLockPin();"
-                    class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-300 text-center text-lg font-black tracking-[0.4em] text-slate-900" style="text-transform:none;">
+                <div class="relative flex items-center">
+                    <input type="password" inputmode="numeric" maxlength="4" id="app-lock-pin-entry" placeholder="Enter 4-digit PIN"
+                        onkeyup="if(event.key==='Enter') verifyAppLockPin();"
+                        class="w-full px-4 py-3 pr-11 rounded-2xl bg-slate-50 border border-slate-300 text-center text-lg font-black tracking-[0.4em] text-slate-900" style="text-transform:none;">
+                    <button type="button" onclick="toggleLockEntryPinVisibility()" aria-label="Toggle PIN visibility"
+                        class="absolute right-2.5 w-8 h-8 rounded-xl hover:bg-slate-200/70 text-slate-600 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                            <circle cx="12" cy="12" r="3"/>
+                        </svg>
+                    </button>
+                </div>
                 <div id="app-lock-error" class="hidden text-xs font-extrabold text-rose-600">Incorrect PIN</div>
                 <button type="button" onclick="verifyAppLockPin()"
                     class="w-full py-3 rounded-2xl bg-[#167367] text-white text-xs font-extrabold uppercase tracking-wider active:scale-95 transition">
@@ -1609,7 +1618,7 @@
                     <h3 class="font-display font-extrabold text-sm sm:text-base text-slate-900 uppercase">APP SECURITY &amp; LOCK</h3>
                     <span class="px-2 py-0.5 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-extrabold uppercase">LOCAL LOCK</span>
                 </div>
-                <p class="text-[11px] text-slate-600 font-medium">একবার লগইন করার পর পরের বার সরাসরি ড্যাশবোর্ড খুলবে। চাইলে আলাদা করে পিন লক বা ফিঙ্গারপ্রিন্ট লক চালু করুন।</p>
+                <p class="text-[11px] text-slate-600 font-medium">After initial sign-in, reopen directly to the dashboard. Enable PIN or Fingerprint lock separately below.</p>
 
                 <!-- PIN Lock Toggle & Setup -->
                 <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
@@ -1623,11 +1632,20 @@
                             ENABLE
                         </button>
                     </div>
-                    <div id="pin-setup-box" class="hidden grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-200">
-                        <input type="password" inputmode="numeric" maxlength="4" id="setting-pin-input" placeholder="4-digit PIN"
-                            class="col-span-2 px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold tracking-widest" style="text-transform:none;">
+                    <div id="pin-setup-box" class="hidden flex items-center gap-1.5 pt-1 border-t border-slate-200">
+                        <div class="relative flex-1 flex items-center">
+                            <input type="password" inputmode="numeric" maxlength="4" id="setting-pin-input" placeholder="4-digit PIN"
+                                class="w-full px-3 py-2 pr-10 rounded-xl bg-white border border-slate-300 text-xs font-bold tracking-widest" style="text-transform:none;">
+                            <button type="button" onclick="toggleSettingPinVisibility()" aria-label="Toggle PIN visibility"
+                                class="absolute right-2 w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-600 flex items-center justify-center">
+                                <svg id="setting-pin-eye" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+                            </button>
+                        </div>
                         <button type="button" onclick="saveNewAppPin()"
-                            class="py-2 rounded-xl bg-teal-600 text-white text-[10.5px] font-extrabold uppercase active:scale-95 transition">
+                            class="px-3 py-2 rounded-xl bg-teal-600 text-white text-[10.5px] font-extrabold uppercase shrink-0 active:scale-95 transition">
                             SAVE PIN
                         </button>
                     </div>
@@ -15621,6 +15639,594 @@ window.createPdfBlobFromText = createPdfBlobFromText;
   };
   window.saveAndOpenPdf = function (fileName, pdfBlob) {
     return window.MSAppNativeBridge.saveAndOpenPdfFile(fileName, pdfBlob);
+  };
+})();
+</script>
+
+
+<script>
+/* MASUFA_LOCK_CONFIRM_EYE_RESUME_V1 */
+(function () {
+  var PIN_ENABLED_KEY = 'MASUFA_LOCK_PIN_ENABLED';
+  var PIN_VALUE_KEY = 'MASUFA_LOCK_PIN_VALUE';
+  var BIO_ENABLED_KEY = 'MASUFA_LOCK_BIO_ENABLED';
+
+  window.toggleSettingPinVisibility = function () {
+    var inp = document.getElementById('setting-pin-input');
+    if (!inp) return;
+    inp.type = (inp.type === 'password') ? 'text' : 'password';
+  };
+
+  window.toggleLockEntryPinVisibility = function () {
+    var inp = document.getElementById('app-lock-pin-entry');
+    if (!inp) return;
+    inp.type = (inp.type === 'password') ? 'text' : 'password';
+  };
+
+  function confirmAction(title, msg, onYes) {
+    if (typeof askConfirmation === 'function') {
+      askConfirmation(title, msg, onYes);
+    } else if (window.confirm(msg)) {
+      onYes();
+    }
+  }
+
+  window.togglePinLockSetting = function () {
+    var pinOn = localStorage.getItem(PIN_ENABLED_KEY) === '1' && !!localStorage.getItem(PIN_VALUE_KEY);
+    var pinBox = document.getElementById('pin-setup-box');
+    if (pinOn) {
+      confirmAction('DISABLE PIN LOCK?', 'Disable 4-digit PIN screen lock?', function () {
+        localStorage.setItem(PIN_ENABLED_KEY, '0');
+        localStorage.removeItem(PIN_VALUE_KEY);
+        if (pinBox) { pinBox.dataset.editing = '0'; pinBox.classList.add('hidden'); }
+        if (typeof showToast === 'function') showToast('PIN LOCK DISABLED');
+        if (typeof refreshLockSettingsUI === 'function') refreshLockSettingsUI();
+      });
+    } else {
+      confirmAction('ENABLE PIN LOCK?', 'Enable 4-digit PIN screen lock setup?', function () {
+        if (pinBox) {
+          pinBox.dataset.editing = '1';
+          pinBox.classList.remove('hidden');
+          var inp = document.getElementById('setting-pin-input');
+          if (inp) inp.focus();
+        }
+      });
+    }
+  };
+
+  window.saveNewAppPin = function () {
+    var inp = document.getElementById('setting-pin-input');
+    var val = String((inp && inp.value) || '').trim();
+    if (!/^\d{4}$/.test(val)) {
+      if (typeof showToast === 'function') showToast('ENTER A 4-DIGIT PIN');
+      return;
+    }
+    confirmAction('SAVE PIN LOCK?', 'Save this 4-digit PIN and activate screen lock?', function () {
+      localStorage.setItem(PIN_VALUE_KEY, val);
+      localStorage.setItem(PIN_ENABLED_KEY, '1');
+      var pinBox = document.getElementById('pin-setup-box');
+      if (pinBox) { pinBox.dataset.editing = '0'; pinBox.classList.add('hidden'); }
+      if (inp) { inp.value = ''; inp.type = 'password'; }
+      if (typeof showToast === 'function') showToast('PIN SAVED & LOCK ENABLED');
+      if (typeof refreshLockSettingsUI === 'function') refreshLockSettingsUI();
+    });
+  };
+
+  window.toggleBioLockSetting = function () {
+    var bioOn = localStorage.getItem(BIO_ENABLED_KEY) === '1';
+    if (bioOn) {
+      confirmAction('DISABLE FINGERPRINT?', 'Disable fingerprint lock?', function () {
+        localStorage.setItem(BIO_ENABLED_KEY, '0');
+        if (typeof showToast === 'function') showToast('FINGERPRINT LOCK DISABLED');
+        if (typeof refreshLockSettingsUI === 'function') refreshLockSettingsUI();
+      });
+    } else {
+      confirmAction('ENABLE FINGERPRINT?', 'Enable fingerprint lock whenever app reopens?', function () {
+        localStorage.setItem(BIO_ENABLED_KEY, '1');
+        if (typeof showToast === 'function') showToast('FINGERPRINT LOCK ENABLED');
+        if (typeof refreshLockSettingsUI === 'function') refreshLockSettingsUI();
+      });
+    }
+  };
+
+  // Re-lock immediately whenever app is minimized (hidden) and re-opened (resume/visible)
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+      window._appUnlockedThisSession = false;
+    } else if (document.visibilityState === 'visible') {
+      if (typeof showAppLockIfNeeded === 'function') showAppLockIfNeeded();
+    }
+  });
+
+  document.addEventListener('pause', function () {
+    window._appUnlockedThisSession = false;
+  }, false);
+
+  document.addEventListener('resume', function () {
+    window._appUnlockedThisSession = false;
+    if (typeof showAppLockIfNeeded === 'function') showAppLockIfNeeded();
+  }, false);
+})();
+</script>
+
+
+<script>
+/* MASUFA_DIRECT_FINGERPRINT_ON_OPEN_V3 */
+(function () {
+  var PIN_ENABLED_KEY = 'MASUFA_LOCK_PIN_ENABLED';
+  var PIN_VALUE_KEY = 'MASUFA_LOCK_PIN_VALUE';
+  var BIO_ENABLED_KEY = 'MASUFA_LOCK_BIO_ENABLED';
+  var _bioPromptInFlight = false;
+  var _bioLastAttemptAt = 0;
+
+  function hideOverlay() {
+    var ov = document.getElementById('app-lock-overlay');
+    if (ov) {
+      ov.classList.add('hidden');
+      ov.style.display = 'none';
+    }
+  }
+
+  function showOverlay(pinOn, bioOn) {
+    var ov = document.getElementById('app-lock-overlay');
+    if (!ov) return;
+    var pinArea = document.getElementById('app-lock-pin-area');
+    var bioArea = document.getElementById('app-lock-bio-area');
+    if (pinArea) pinArea.classList.toggle('hidden', !pinOn);
+    if (bioArea) bioArea.classList.toggle('hidden', !bioOn);
+    ov.style.display = 'flex';
+    ov.classList.remove('hidden');
+  }
+
+  function launchNativeFingerprintDirect(onSuccess, onFail) {
+    if (window.Fingerprint && typeof window.Fingerprint.show === 'function') {
+      try {
+        window.Fingerprint.show(
+          {
+            clientId: 'MaSuFaPoultryERP',
+            clientSecret: 'masufa_bio_secret',
+            disableBackup: false,
+            title: 'MaSuFa Poultry Farm',
+            subtitle: 'Verify fingerprint to unlock'
+          },
+          function () { if (onSuccess) onSuccess(); },
+          function (err) { if (onFail) onFail(err); }
+        );
+        return true;
+      } catch (e) {}
+    }
+
+    if (window.cordova && window.cordova.plugins && window.cordova.plugins.fingerprint && typeof window.cordova.plugins.fingerprint.authenticate === 'function') {
+      try {
+        window.cordova.plugins.fingerprint.authenticate(
+          {
+            clientId: 'MaSuFaPoultryERP',
+            disableBackup: false,
+            title: 'MaSuFa Poultry Farm',
+            description: 'Verify fingerprint to unlock'
+          },
+          function () { if (onSuccess) onSuccess(); },
+          function (err) { if (onFail) onFail(err); }
+        );
+        return true;
+      } catch (e) {}
+    }
+
+    return false;
+  }
+
+  window.triggerFingerprintUnlock = function () {
+    var now = Date.now();
+    if (_bioPromptInFlight) return;
+    if (now - _bioLastAttemptAt < 600) return;
+    _bioLastAttemptAt = now;
+
+    var pinOn = localStorage.getItem(PIN_ENABLED_KEY) === '1' && !!localStorage.getItem(PIN_VALUE_KEY);
+    _bioPromptInFlight = true;
+
+    var started = launchNativeFingerprintDirect(
+      function () {
+        _bioPromptInFlight = false;
+        window._appUnlockedThisSession = true;
+        hideOverlay();
+      },
+      function () {
+        _bioPromptInFlight = false;
+        if (!pinOn) {
+          showOverlay(false, true);
+        }
+        if (typeof showToast === 'function') showToast('FINGERPRINT CANCELLED');
+      }
+    );
+
+    if (!started) {
+      _bioPromptInFlight = false;
+      if (!pinOn) {
+        window._appUnlockedThisSession = true;
+        hideOverlay();
+      }
+    }
+  };
+
+  window.showAppLockIfNeeded = function () {
+    var pinOn = localStorage.getItem(PIN_ENABLED_KEY) === '1' && !!localStorage.getItem(PIN_VALUE_KEY);
+    var bioOn = localStorage.getItem(BIO_ENABLED_KEY) === '1';
+    if (!pinOn && !bioOn) {
+      hideOverlay();
+      return;
+    }
+    if (window._appUnlockedThisSession) return;
+
+    if (bioOn && !pinOn) {
+      // Hide card so the user is NOT shown the "Unlock with fingerprint" card screen first;
+      // trigger the native Android fingerprint prompt directly.
+      hideOverlay();
+      setTimeout(function () {
+        window.triggerFingerprintUnlock();
+      }, 120);
+      return;
+    }
+
+    showOverlay(pinOn, bioOn);
+    if (bioOn) {
+      setTimeout(function () {
+        window.triggerFingerprintUnlock();
+      }, 180);
+    }
+  };
+
+  function onAppForeground() {
+    if (document.visibilityState === 'hidden') return;
+    var wasLoggedIn = false;
+    try { wasLoggedIn = localStorage.getItem('MASUFA_AUTH_LOGGED_IN_V1') === '1'; } catch (e) {}
+    var appShell = document.getElementById('app-shell');
+    if (wasLoggedIn && appShell && appShell.classList.contains('hidden')) {
+      var authScreen = document.getElementById('firebase-auth-screen');
+      if (authScreen) { authScreen.classList.add('hidden'); authScreen.style.display = 'none'; }
+      appShell.classList.remove('hidden');
+      appShell.style.display = '';
+    }
+    window.showAppLockIfNeeded();
+  }
+
+  document.addEventListener('deviceready', function () {
+    window._appUnlockedThisSession = false;
+    onAppForeground();
+  }, false);
+
+  document.addEventListener('resume', function () {
+    window._appUnlockedThisSession = false;
+    onAppForeground();
+  }, false);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+      window._appUnlockedThisSession = false;
+    } else if (document.visibilityState === 'visible') {
+      onAppForeground();
+    }
+  });
+
+  if (document.readyState === 'complete' || document.readyState === 'interactive') {
+    setTimeout(onAppForeground, 80);
+  } else {
+    document.addEventListener('DOMContentLoaded', function () {
+      setTimeout(onAppForeground, 80);
+    });
+  }
+})();
+</script>
+
+
+<script>
+/* MASUFA_VECTOR_PDF_OPEN_AND_SHARE_V4 */
+(function () {
+  var _pendingPdfFile = null; // { fileName, blob, nativeUrl, contentUri }
+
+  function ensurePdfActionModal() {
+    if (document.getElementById("masufa-pdf-action-modal")) return;
+    var modal = document.createElement("div");
+    modal.id = "masufa-pdf-action-modal";
+    modal.className = "hidden fixed inset-0 z-[130] bg-slate-950/60 backdrop-blur-[3px] flex items-end sm:items-center justify-center p-3 no-print";
+    modal.innerHTML =
+      '<div class="w-full max-w-sm rounded-3xl bg-white p-4 shadow-2xl border border-teal-200 space-y-3">' +
+        '<div class="flex items-center justify-between border-b border-slate-100 pb-2">' +
+          '<div class="min-w-0">' +
+            '<span class="text-[10px] font-extrabold uppercase tracking-wider text-teal-700 block">TEXT PDF READY</span>' +
+            '<h3 id="masufa-pdf-modal-filename" class="font-display font-extrabold text-sm text-slate-900 truncate">Report.pdf</h3>' +
+          '</div>' +
+          '<button type="button" id="masufa-pdf-close-btn" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 font-extrabold text-xs">✕</button>' +
+        '</div>' +
+        '<div class="grid grid-cols-1 gap-2">' +
+          '<button type="button" id="masufa-pdf-open-drive-btn" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-50 to-indigo-50 hover:from-sky-100 hover:to-indigo-100 text-indigo-950 border border-indigo-200 text-xs font-extrabold uppercase flex items-center justify-between">' +
+            '<span>📂 OPEN IN GOOGLE DRIVE / PDF VIEWER</span><span>→</span>' +
+          '</button>' +
+          '<button type="button" id="masufa-pdf-open-chooser-btn" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-teal-50 to-emerald-50 hover:from-teal-100 hover:to-emerald-100 text-emerald-950 border border-emerald-300 text-xs font-extrabold uppercase flex items-center justify-between">' +
+            '<span>📄 OPEN WITH OTHER APP</span><span>→</span>' +
+          '</button>' +
+          '<button type="button" id="masufa-pdf-whatsapp-btn" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-extrabold uppercase flex items-center justify-between shadow-sm">' +
+            '<span>💬 SHARE ON WHATSAPP</span><span>→</span>' +
+          '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(modal);
+
+    document.getElementById("masufa-pdf-close-btn").addEventListener("click", function () {
+      modal.classList.add("hidden");
+    });
+    modal.addEventListener("click", function (e) {
+      if (e.target === modal) modal.classList.add("hidden");
+    });
+
+    document.getElementById("masufa-pdf-open-drive-btn").addEventListener("click", function () {
+      if (!_pendingPdfFile) return;
+      modal.classList.add("hidden");
+      openPdfInViewer(_pendingPdfFile, "com.google.android.apps.docs");
+    });
+
+    document.getElementById("masufa-pdf-open-chooser-btn").addEventListener("click", function () {
+      if (!_pendingPdfFile) return;
+      modal.classList.add("hidden");
+      openPdfInViewer(_pendingPdfFile, null);
+    });
+
+    document.getElementById("masufa-pdf-whatsapp-btn").addEventListener("click", function () {
+      if (!_pendingPdfFile) return;
+      modal.classList.add("hidden");
+      sharePdfOnWhatsApp(_pendingPdfFile);
+    });
+  }
+
+  function saveBlobToDir(dirEntry, fileName, blob) {
+    return new Promise(function (resolve, reject) {
+      if (!dirEntry || typeof dirEntry.getFile !== "function") { reject(new Error("No dir")); return; }
+      dirEntry.getFile(fileName, { create: true, exclusive: false }, function (fileEntry) {
+        fileEntry.createWriter(function (writer) {
+          writer.onwriteend = function () { resolve(fileEntry); };
+          writer.onerror = function (err) { reject(err || new Error("Write failed")); };
+          writer.write(blob);
+        }, reject);
+      }, reject);
+    });
+  }
+
+  function openPdfInViewer(item, preferredPackage) {
+    var nativeUrl = item && item.nativeUrl;
+    var fileName = (item && item.fileName) || "Report.pdf";
+
+    if (nativeUrl && window.cordova && window.cordova.plugins && window.cordova.plugins.fileOpener2) {
+      var fo = window.cordova.plugins.fileOpener2;
+      if (preferredPackage && typeof fo.appIsInstalled === "function") {
+        fo.appIsInstalled(preferredPackage, function (res) {
+          if (res && res.status === 0 && typeof fo.showOpenWithDialog === "function") {
+            fo.open(nativeUrl, "application/pdf", {
+              error: function () {
+                fo.showOpenWithDialog(nativeUrl, "application/pdf", {});
+              }
+            });
+          } else if (typeof fo.showOpenWithDialog === "function") {
+            fo.showOpenWithDialog(nativeUrl, "application/pdf", {});
+          } else {
+            fo.open(nativeUrl, "application/pdf", {});
+          }
+        }, function () {
+          fo.open(nativeUrl, "application/pdf", {});
+        });
+        return;
+      }
+      if (typeof fo.showOpenWithDialog === "function") {
+        fo.showOpenWithDialog(nativeUrl, "application/pdf", {
+          error: function () { fo.open(nativeUrl, "application/pdf", {}); }
+        });
+        return;
+      }
+      fo.open(nativeUrl, "application/pdf", {});
+      return;
+    }
+
+    if (item && item.blob) {
+      var url = URL.createObjectURL(item.blob);
+      var win = window.open(url, "_blank");
+      if (!win) {
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    }
+  }
+
+  function sharePdfOnWhatsApp(item) {
+    var nativeUrl = item && item.nativeUrl;
+    var fileName = (item && item.fileName) || "Report.pdf";
+    if (nativeUrl && window.plugins && window.plugins.socialsharing) {
+      if (typeof window.plugins.socialsharing.shareViaWhatsAppToReceiver === "function" || typeof window.plugins.socialsharing.shareViaWhatsApp === "function") {
+        window.plugins.socialsharing.shareViaWhatsApp(
+          fileName,
+          nativeUrl,
+          null,
+          function () {},
+          function () {
+            if (typeof window.plugins.socialsharing.shareWithOptions === "function") {
+              window.plugins.socialsharing.shareWithOptions({
+                message: fileName,
+                files: [nativeUrl],
+                chooserTitle: "Share PDF on WhatsApp"
+              });
+            }
+          }
+        );
+        return;
+      }
+    }
+    if (item && item.blob && navigator.share && typeof File !== "undefined") {
+      try {
+        var f = new File([item.blob], fileName, { type: "application/pdf" });
+        navigator.share({ files: [f], title: fileName });
+        return;
+      } catch (e) {}
+    }
+    openPdfInViewer(item, null);
+  }
+
+  // Override MSAppNativeBridge.saveAndOpenPdfFile so every PDF opens the clean Open/WhatsApp modal
+  window.MSAppNativeBridge = window.MSAppNativeBridge || {};
+  window.MSAppNativeBridge.saveAndOpenPdfFile = async function (fileName, pdfBlob) {
+    ensurePdfActionModal();
+    var safeName = String(fileName || "Report.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
+    if (!safeName.toLowerCase().endsWith(".pdf")) safeName += ".pdf";
+    var finalBlob = (pdfBlob && pdfBlob.type === "application/pdf") ? pdfBlob : new Blob([pdfBlob], { type: "application/pdf" });
+
+    var nativeUrl = null;
+    if (window.cordova && window.cordova.file) {
+      var dirs = [
+        window.cordova.file.externalCacheDirectory,
+        window.cordova.file.cacheDirectory,
+        window.cordova.file.externalDataDirectory,
+        window.cordova.file.dataDirectory
+      ].filter(Boolean);
+      for (var i = 0; i < dirs.length; i++) {
+        try {
+          var dirEntry = await new Promise(function (res, rej) { window.resolveLocalFileSystemURL(dirs[i], res, rej); });
+          var saved = await saveBlobToDir(dirEntry, safeName, finalBlob);
+          nativeUrl = saved && (saved.toURL ? saved.toURL() : saved.nativeURL);
+          if (nativeUrl) break;
+        } catch (err) {}
+      }
+    }
+
+    _pendingPdfFile = { fileName: safeName, blob: finalBlob, nativeUrl: nativeUrl };
+    var titleEl = document.getElementById("masufa-pdf-modal-filename");
+    if (titleEl) titleEl.textContent = safeName;
+    var modal = document.getElementById("masufa-pdf-action-modal");
+    if (modal) modal.classList.remove("hidden");
+    return true;
+  };
+  window.saveAndOpenPdf = function (fileName, pdfBlob) {
+    return window.MSAppNativeBridge.saveAndOpenPdfFile(fileName, pdfBlob);
+  };
+
+  // Ensure Expenses PDF button always generates crisp text-based vector PDF (never pixelated image)
+  function safePdfText(s) {
+    return String(s == null ? "" : s)
+      .replace(/₹/g, "Rs.")
+      .replace(/•/g, "-")
+      .replace(/[^\x20-\x7E]/g, " ")
+      .replace(/\\/g, "\\\\")
+      .replace(/\(/g, "\\(")
+      .replace(/\)/g, "\\)");
+  }
+
+  function buildTextPdfBlob(title, headers, weights, rows, footerText) {
+    var pageW = 595.28, pageH = 841.89, mx = 24, innerW = pageW - mx * 2;
+    var pages = [], ops = [], y = 26;
+    var wSum = weights.reduce(function (a, b) { return a + b; }, 0) || 100;
+    var colW = weights.map(function (w) { return (innerW * w) / wSum; });
+
+    function rect(x, ty, w, h, fill, stroke, sw) {
+      ops.push("q");
+      if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
+      if (stroke) { ops.push((sw || 0.5) + " w"); ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG"); }
+      ops.push(x.toFixed(2) + " " + (pageH - (ty + h)).toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
+      if (fill && stroke) ops.push("B"); else if (fill) ops.push("f"); else if (stroke) ops.push("S");
+      ops.push("Q");
+    }
+    function txt(str, x, ty, sz, bold, col) {
+      var c = col || [0.08, 0.12, 0.20];
+      ops.push("BT " + (bold ? "/F2" : "/F1") + " " + sz + " Tf " + c[0] + " " + c[1] + " " + c[2] + " rg " + x.toFixed(2) + " " + (pageH - ty).toFixed(2) + " Td (" + safePdfText(str) + ") Tj ET");
+    }
+    function drawHdr() {
+      y = 26;
+      rect(mx, y, innerW, 42, [0.05, 0.30, 0.33], [0.05, 0.30, 0.33], 1);
+      var farm = (typeof appData !== "undefined" && appData.settings && appData.settings.farmName) || "MASUFA POULTRY FARM PVT. LTD.";
+      txt(farm, mx + 10, y + 17, 12.5, true, [1, 1, 1]);
+      txt(title, mx + 10, y + 32, 8.8, true, [0.92, 0.98, 0.96]);
+      y += 50;
+      rect(mx, y, innerW, 22, [0.08, 0.36, 0.40], null, 0);
+      var cx = mx;
+      for (var i = 0; i < headers.length; i++) { txt(headers[i], cx + 4, y + 14, 7.6, true, [1, 1, 1]); cx += colW[i]; }
+      y += 22;
+    }
+
+    drawHdr();
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      var maxL = 1, split = [];
+      for (var c = 0; c < headers.length; c++) {
+        var ls = String(row[c] == null ? "" : row[c]).split("\n");
+        split.push(ls);
+        if (ls.length > maxL) maxL = ls.length;
+      }
+      var rH = Math.max(20, maxL * 10 + 7);
+      if (y + rH > pageH - 52) { pages.push(ops.join("\n") + "\n"); ops = []; drawHdr(); }
+      rect(mx, y, innerW, rH, (r % 2 === 1) ? [0.97, 0.985, 0.995] : [1, 1, 1], [0.80, 0.85, 0.90], 0.5);
+      var cx = mx;
+      for (var c = 0; c < headers.length; c++) {
+        for (var l = 0; l < split[c].length; l++) {
+          txt(split[c][l].slice(0, 42), cx + 4, y + 12 + l * 9.5, l > 0 ? 6.8 : 7.5, c === 0 && l === 0, [0.10, 0.14, 0.22]);
+        }
+        cx += colW[c];
+      }
+      y += rH;
+    }
+    if (footerText) {
+      if (y + 34 > pageH - 22) { pages.push(ops.join("\n") + "\n"); ops = []; y = 30; }
+      y += 6;
+      rect(mx, y, innerW, 24, [0.92, 0.98, 0.96], [0.10, 0.55, 0.45], 0.8);
+      txt(footerText, mx + 8, y + 15.5, 8.2, true, [0.04, 0.35, 0.28]);
+    }
+    pages.push(ops.join("\n") + "\n");
+
+    var pCount = pages.length, pIds = [], cIds = [], nid = 5;
+    for (var p = 0; p < pCount; p++) { pIds.push(nid++); cIds.push(nid++); }
+    var objs = [
+      "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+      "2 0 obj\n<< /Type /Pages /Kids [" + pIds.map(function (id) { return id + " 0 R"; }).join(" ") + "] /Count " + pCount + " >>\nendobj\n",
+      "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+      "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n"
+    ];
+    for (var p = 0; p < pCount; p++) {
+      objs.push(pIds[p] + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageW + " " + pageH + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + cIds[p] + " 0 R >>\nendobj\n");
+      objs.push(cIds[p] + " 0 obj\n<< /Length " + pages[p].length + " >>\nstream\n" + pages[p] + "endstream\nendobj\n");
+    }
+    var pdf = "%PDF-1.4\n", offs = [0];
+    for (var i = 0; i < objs.length; i++) { offs.push(pdf.length); pdf += objs[i]; }
+    var xref = pdf.length;
+    pdf += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+    for (var i = 1; i <= objs.length; i++) pdf += String(offs[i]).padStart(10, "0") + " 00000 n \n";
+    pdf += "trailer\n<< /Size " + (objs.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+    var bytes = new Uint8Array(pdf.length);
+    for (var i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
+    return new Blob([bytes], { type: "application/pdf" });
+  }
+
+  window.openA4ReportForPage = function (pageKey) {
+    var key = pageKey || (typeof currentPage !== "undefined" ? currentPage : "expenses");
+    var list = (typeof appData !== "undefined" && Array.isArray(appData.expenses)) ? appData.expenses : [];
+    var totalAmt = 0;
+    var rows = list.map(function (ex) {
+      var amt = Math.round(Number(ex.amount || 0));
+      totalAmt += amt;
+      var b = (appData.batches || []).find(function (x) { return x.id === ex.batchId; });
+      return [
+        (typeof formatDateDDMMYYYY === "function" ? formatDateDDMMYYYY(ex.date) : (ex.date || "")),
+        b ? b.name : "FARM",
+        (ex.category || "EXPENSE") + (ex.notes ? "\n" + ex.notes : ""),
+        ex.supplier || "CASH",
+        "Rs." + amt.toLocaleString("en-IN")
+      ];
+    });
+    var blob = buildTextPdfBlob(
+      key.toUpperCase() + " REPORT (TEXT PDF)",
+      ["DATE", "BATCH", "CATEGORY / NOTES", "SUPPLIER", "AMOUNT"],
+      [16, 16, 36, 16, 16],
+      rows,
+      "TOTAL ENTRIES: " + rows.length + "   |   TOTAL AMOUNT: Rs." + totalAmt.toLocaleString("en-IN")
+    );
+    window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_Farm_Expenses_ALL.pdf", blob);
   };
 })();
 </script>
