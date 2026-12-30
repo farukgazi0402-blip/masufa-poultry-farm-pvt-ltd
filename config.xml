@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <widget id="com.masufa.poultryerp" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0">
     <name>MaSuFa Poultry Farm</name>
-    <description>MaSuFa Poultry Farm Pvt. Ltd. ERP application with text-based PDF generation, viewer chooser, file opening, and text backup support</description>
+    <description>MaSuFa Poultry Farm Pvt. Ltd. ERP application with text-based PDF generation, always-ask app chooser, file opening, fingerprint lock, and text backup support</description>
     <author email="support@masufa.example" href="">Faruk Gazi</author>
     <content src="index.html" />
     <access origin="*" />
@@ -113,4 +113,5 @@
     <plugin name="cordova-plugin-x-socialsharing" spec="^6.0.4" />
     <plugin name="cordova-plugin-android-permissions" />
     <plugin name="cordova-plugin-statusbar" />
+    <plugin name="cordova-plugin-fingerprint-aio" />
 </widget>
