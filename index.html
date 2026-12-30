@@ -18549,5 +18549,288 @@ window.createPdfBlobFromText = createPdfBlobFromText;
 })();
 </script>
 
+
+<script>
+/* MASUFA_SMART_LOCK_SINGLE_PROMPT_V15 */
+(function () {
+  var BIO_KEY = 'MASUFA_LOCK_BIO_ENABLED';
+  var PIN_KEY = 'MASUFA_LOCK_PIN_ENABLED';
+  var PIN_VAL = 'MASUFA_LOCK_PIN_VALUE';
+
+  var PDF_GRACE_MS = 65000;
+  var COOLDOWN_MS = 5000;
+
+  var _pdfSupUntil = 0;
+  var _bioInFlight = false;
+  var _lastBioSuccessAt = 0;
+  var _screenWasOff = false;
+  var _hiddenAt = 0;
+  var _startupChecked = false;
+  var _wasMinimizedOnly = false;
+
+  function isBioEnabled() {
+    return localStorage.getItem(BIO_KEY) === '1';
+  }
+  function isPinEnabled() {
+    return localStorage.getItem(PIN_KEY) === '1' && !!localStorage.getItem(PIN_VAL);
+  }
+
+  function clearLockOverlayAndBlur() {
+    var ov = document.getElementById('app-lock-overlay');
+    var shell = document.getElementById('app-shell');
+    if (ov) {
+      ov.classList.add('hidden');
+      ov.style.display = 'none';
+      ov.style.backdropFilter = '';
+      ov.style.webkitBackdropFilter = '';
+    }
+    if (shell) {
+      shell.style.filter = '';
+    }
+  }
+
+  function armPdfGrace() {
+    _pdfSupUntil = Date.now() + PDF_GRACE_MS;
+    _screenWasOff = false;
+    _wasMinimizedOnly = false;
+    window._appUnlockedThisSession = true;
+    window._lockGraceUntil = Date.now() + PDF_GRACE_MS;
+    clearLockOverlayAndBlur();
+  }
+
+  // Hook PDF/Share triggers so returning from external PDF viewer never locks
+  document.addEventListener('pointerdown', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('button, a, [onclick]') : null;
+    if (!el) return;
+    var meta = ((el.id || '') + ' ' + (el.getAttribute('onclick') || '') + ' ' + (el.textContent || '')).toLowerCase();
+    if (meta.indexOf('pdf') !== -1 || meta.indexOf('whatsapp') !== -1 || meta.indexOf('share') !== -1 || meta.indexOf('invoice') !== -1 || meta.indexOf('receipt') !== -1) {
+      armPdfGrace();
+    }
+  }, true);
+
+  function hookPdfApis() {
+    if (window.MSAppNativeBridge && typeof window.MSAppNativeBridge.saveAndOpenPdfFile === 'function' && !window.MSAppNativeBridge._v15Hooked) {
+      var origSave = window.MSAppNativeBridge.saveAndOpenPdfFile;
+      window.MSAppNativeBridge.saveAndOpenPdfFile = function () {
+        armPdfGrace();
+        return origSave.apply(this, arguments);
+      };
+      window.MSAppNativeBridge._v15Hooked = true;
+    }
+    var fo = window.cordova && window.cordova.plugins && window.cordova.plugins.fileOpener2;
+    if (fo && !fo._v15Hooked) {
+      ['open', 'showOpenWithDialog'].forEach(function (fn) {
+        if (typeof fo[fn] === 'function') {
+          var orig = fo[fn];
+          fo[fn] = function () {
+            armPdfGrace();
+            return orig.apply(this, arguments);
+          };
+        }
+      });
+      fo._v15Hooked = true;
+    }
+  }
+  hookPdfApis();
+  setInterval(hookPdfApis, 1500);
+
+  function callSingleFingerprint(onOk, onFail) {
+    if (window.Fingerprint && typeof window.Fingerprint.show === 'function') {
+      try {
+        window.Fingerprint.show(
+          {
+            clientId: 'MaSuFaPoultryERP',
+            clientSecret: 'masufa_bio_secret',
+            disableBackup: true,
+            title: 'MaSuFa Poultry Farm',
+            subtitle: 'Touch fingerprint once to unlock'
+          },
+          function () { if (onOk) onOk(); },
+          function (err) { if (onFail) onFail(err); }
+        );
+        return true;
+      } catch (e) {}
+    }
+    if (window.cordova && window.cordova.plugins && window.cordova.plugins.fingerprint && typeof window.cordova.plugins.fingerprint.authenticate === 'function') {
+      try {
+        window.cordova.plugins.fingerprint.authenticate(
+          {
+            clientId: 'MaSuFaPoultryERP',
+            disableBackup: true,
+            title: 'MaSuFa Poultry Farm',
+            description: 'Touch fingerprint once to unlock'
+          },
+          function () { if (onOk) onOk(); },
+          function (err) { if (onFail) onFail(err); }
+        );
+        return true;
+      } catch (e) {}
+    }
+    return false;
+  }
+
+  window.triggerFingerprintUnlock = function () {
+    if (Date.now() < _pdfSupUntil) { clearLockOverlayAndBlur(); return; }
+    if (_bioInFlight || (Date.now() - _lastBioSuccessAt < COOLDOWN_MS)) return;
+
+    _bioInFlight = true;
+    clearLockOverlayAndBlur();
+    var shell = document.getElementById('app-shell');
+    if (shell) shell.style.filter = 'blur(8px)';
+
+    var started = callSingleFingerprint(
+      function () {
+        _bioInFlight = false;
+        _lastBioSuccessAt = Date.now();
+        _screenWasOff = false;
+        _wasMinimizedOnly = false;
+        window._appUnlockedThisSession = true;
+        window._lockGraceUntil = Date.now() + 8000;
+        clearLockOverlayAndBlur();
+      },
+      function () {
+        _bioInFlight = false;
+        var ov = document.getElementById('app-lock-overlay');
+        var pinArea = document.getElementById('app-lock-pin-area');
+        var bioArea = document.getElementById('app-lock-bio-area');
+        if (pinArea) pinArea.classList.add('hidden');
+        if (bioArea) bioArea.classList.remove('hidden');
+        if (ov) {
+          ov.style.display = 'flex';
+          ov.classList.remove('hidden');
+        }
+      }
+    );
+
+    if (!started) {
+      _bioInFlight = false;
+      window._appUnlockedThisSession = true;
+      clearLockOverlayAndBlur();
+    }
+  };
+
+  function runSingleLockCheck(reason) {
+    if (Date.now() < _pdfSupUntil) {
+      clearLockOverlayAndBlur();
+      return;
+    }
+    if (_bioInFlight || (Date.now() - _lastBioSuccessAt < COOLDOWN_MS)) {
+      return;
+    }
+
+    // Minimize-only resume: do NOT prompt fingerprint or password
+    if (reason === 'minimize_resume') {
+      clearLockOverlayAndBlur();
+      return;
+    }
+
+    var bioOn = isBioEnabled();
+    var pinOn = isPinEnabled();
+
+    if (!bioOn && !pinOn) {
+      clearLockOverlayAndBlur();
+      return;
+    }
+
+    // Single verification mode: if Fingerprint is ON, ONLY Fingerprint is shown (no PIN box)
+    if (bioOn) {
+      clearLockOverlayAndBlur();
+      var shell = document.getElementById('app-shell');
+      if (shell) shell.style.filter = 'blur(8px)';
+      setTimeout(function () {
+        if (Date.now() < _pdfSupUntil) { clearLockOverlayAndBlur(); return; }
+        window.triggerFingerprintUnlock();
+      }, 120);
+      return;
+    }
+
+    // Otherwise, if PIN is ON, show ONLY PIN overlay
+    if (pinOn) {
+      var ov = document.getElementById('app-lock-overlay');
+      var pinArea = document.getElementById('app-lock-pin-area');
+      var bioArea = document.getElementById('app-lock-bio-area');
+      if (bioArea) bioArea.classList.add('hidden');
+      if (pinArea) pinArea.classList.remove('hidden');
+      if (ov) {
+        ov.style.display = 'flex';
+        ov.classList.remove('hidden');
+      }
+    }
+  }
+
+  window.showAppLockIfNeeded = function (mode) {
+    if (mode === 'minimize') {
+      runSingleLockCheck('minimize_resume');
+      return;
+    }
+    runSingleLockCheck('auth_or_screen');
+  };
+
+  // Initial fresh open: single verification (Fingerprint if ON, else PIN if ON)
+  document.addEventListener('deviceready', function () {
+    hookPdfApis();
+    if (!_startupChecked) {
+      _startupChecked = true;
+      window._appUnlockedThisSession = false;
+      runSingleLockCheck('fresh_open');
+    }
+  }, false);
+
+  document.addEventListener('pause', function () {
+    if (Date.now() < _pdfSupUntil || _bioInFlight) return;
+    _hiddenAt = Date.now();
+    _screenWasOff = true;
+    _wasMinimizedOnly = true;
+    window._appUnlockedThisSession = false;
+  }, false);
+
+  document.addEventListener('resume', function () {
+    if (Date.now() < _pdfSupUntil) {
+      _screenWasOff = false;
+      _wasMinimizedOnly = false;
+      clearLockOverlayAndBlur();
+      return;
+    }
+    if (_bioInFlight || (Date.now() - _lastBioSuccessAt < COOLDOWN_MS)) return;
+
+    if (_screenWasOff) {
+      _screenWasOff = false;
+      // Display off -> on triggers single Fingerprint verification (if enabled)
+      if (isBioEnabled()) {
+        runSingleLockCheck('screen_on');
+      } else {
+        clearLockOverlayAndBlur();
+      }
+    }
+  }, false);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+      if (Date.now() < _pdfSupUntil || _bioInFlight) return;
+      _hiddenAt = Date.now();
+      _screenWasOff = true;
+      _wasMinimizedOnly = true;
+      window._appUnlockedThisSession = false;
+    } else if (document.visibilityState === 'visible') {
+      if (Date.now() < _pdfSupUntil) {
+        _screenWasOff = false;
+        _wasMinimizedOnly = false;
+        clearLockOverlayAndBlur();
+        return;
+      }
+      if (_bioInFlight || (Date.now() - _lastBioSuccessAt < COOLDOWN_MS)) return;
+      if (_screenWasOff && (Date.now() - _hiddenAt > 1200)) {
+        _screenWasOff = false;
+        if (isBioEnabled()) {
+          runSingleLockCheck('screen_on');
+        } else {
+          clearLockOverlayAndBlur();
+        }
+      }
+    }
+  }, true);
+})();
+</script>
+
 </body>
 </html>
