@@ -67,14 +67,16 @@ jobs:
           done
 
           if [ ! -f "www/index.html" ]; then
-            if [ -f "www/MaSuFa_PoultryPro_PDF_Always_Chooser_Final.html" ]; then
+            if [ -f "www/MaSuFa_PoultryPro_TextPDF_Open_WhatsApp_Final.html" ]; then
+              cp www/MaSuFa_PoultryPro_TextPDF_Open_WhatsApp_Final.html www/index.html
+            elif [ -f "www/MaSuFa_PoultryPro_Direct_Fingerprint_Final.html" ]; then
+              cp www/MaSuFa_PoultryPro_Direct_Fingerprint_Final.html www/index.html
+            elif [ -f "www/MaSuFa_PoultryPro_Lock_Eye_Confirm_Resume.html" ]; then
+              cp www/MaSuFa_PoultryPro_Lock_Eye_Confirm_Resume.html www/index.html
+            elif [ -f "www/MaSuFa_PoultryPro_PDF_Always_Chooser_Final.html" ]; then
               cp www/MaSuFa_PoultryPro_PDF_Always_Chooser_Final.html www/index.html
             elif [ -f "www/MaSuFa_PoultryPro_All_PDF_FastBoot_Lock_Final.html" ]; then
               cp www/MaSuFa_PoultryPro_All_PDF_FastBoot_Lock_Final.html www/index.html
-            elif [ -f "www/MaSuFa_PoultryPro_Final_With_PDF_Logo.html" ]; then
-              cp www/MaSuFa_PoultryPro_Final_With_PDF_Logo.html www/index.html
-            elif [ -f "www/MaSuFa_PoultryPro_Complete_PDF_Ready.html" ]; then
-              cp www/MaSuFa_PoultryPro_Complete_PDF_Ready.html www/index.html
             fi
           fi
 
