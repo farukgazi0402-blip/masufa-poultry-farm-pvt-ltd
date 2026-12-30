@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <widget id="com.masufa.poultryerp" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0">
     <name>MaSuFa Poultry Farm</name>
-    <description>MaSuFa Poultry Farm Pvt. Ltd. ERP application with crisp text-based PDF generation, separate Google Drive / PDF viewer open and WhatsApp share options, direct fingerprint lock, and text backup support</description>
+    <description>MaSuFa Poultry Farm Pvt. Ltd. ERP application</description>
     <author email="support@masufa.example" href="">Faruk Gazi</author>
     <content src="index.html" />
     <access origin="*" />
@@ -43,6 +43,11 @@
         <preference name="StatusBarStyle" value="default" />
 
         <config-file target="AndroidManifest.xml" parent="/manifest">
+            <uses-permission android:name="android.permission.CAMERA" />
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+            <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+            <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
             <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
         </config-file>
 
