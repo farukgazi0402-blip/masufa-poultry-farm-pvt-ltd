@@ -1,4 +1,4 @@
-name: Build Android APK - MaSuFa Poultry Farm Pvt. Ltd.
+name: Build Android APK - MaSuFa Poultry Farm
 
 on:
   push:
@@ -49,7 +49,16 @@ jobs:
       - name: Prepare Cordova Project Structure & Logo
         run: |
           rm -rf cordova_app
-          mkdir -p www res/anim res/drawable res/layout
+          mkdir -p www res/xml res/anim res/drawable res/layout
+
+          cat > res/xml/file_paths.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+            <cache-path name="cache" path="." />
+            <external-cache-path name="external_cache" path="." />
+            <external-files-path name="files" path="." />
+          </paths>
+          EOF
 
           for item in *; do
             if [ "$item" != "www" ] && [ "$item" != "config.xml" ] && [ "$item" != "res" ] && [ "$item" != "icon.png" ] && [ "$item" != "splash.png" ] && [ "$item" != "logo.png" ] && [ "$item" != ".github" ] && [ "$item" != "cordova_app" ]; then
@@ -64,8 +73,6 @@ jobs:
               cp www/MaSuFa_PoultryPro_Complete_PDF_Ready.html www/index.html
             elif [ -f "www/MaSuFa_PoultryPro_v4_PDF_Backup_Fix.html" ]; then
               cp www/MaSuFa_PoultryPro_v4_PDF_Backup_Fix.html www/index.html
-            elif [ -f "www/index.html" ]; then
-              echo "Using existing www/index.html"
             fi
           fi
 
@@ -94,7 +101,7 @@ jobs:
           export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/16.0/bin:$ANDROID_HOME/platform-tools:$PATH"
 
-          cordova create cordova_app com.masufa.poultryerp "MaSuFa Poultry Farm Pvt. Ltd."
+          cordova create cordova_app com.masufa.poultryerp "MaSuFa Poultry Farm"
           if [ -f "config.xml" ]; then
             cp config.xml cordova_app/config.xml
           fi
@@ -124,6 +131,15 @@ jobs:
           cordova plugin add cordova-plugin-android-permissions --no-telemetry || true
           cordova plugin add cordova-plugin-statusbar --no-telemetry || true
 
+          # Sync app icon into Android mipmap folders so launcher logo always matches icon.png
+          if [ -f "icon.png" ]; then
+            for d in platforms/android/app/src/main/res/mipmap-*; do
+              [ -d "$d" ] && cp icon.png "$d/ic_launcher.png" 2>/dev/null || true
+              [ -d "$d" ] && cp icon.png "$d/ic_launcher_round.png" 2>/dev/null || true
+              [ -d "$d" ] && cp icon.png "$d/ic_launcher_foreground.png" 2>/dev/null || true
+            done
+          fi
+
           cordova prepare android --no-telemetry
           cordova plugin list
 
@@ -134,6 +150,10 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/16.0/bin:$ANDROID_HOME/platform-tools:$PATH"
 
           cd cordova_app
+          if [ -f "platforms/android/cdv-gradle-name.gradle" ]; then
+            sed -i 's/rootProject.name = .*/rootProject.name = "MaSuFaPoultryFarm"/' platforms/android/cdv-gradle-name.gradle || true
+          fi
+
           attempt=1
           max_attempts=3
           until cordova build android --debug --no-telemetry -- --gradleArg=-PcdvCompileSdkVersion=34; do
