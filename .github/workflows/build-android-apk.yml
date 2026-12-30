@@ -1,65 +1,159 @@
-name: Build MaSuFa PoultryPro APK
+name: Build Android APK - MaSuFa Poultry Farm Pvt. Ltd.
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
-  build:
+  build-android:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout repository
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Setup Java 17
+      - name: Set up Java (JDK 17)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install Cordova CLI
+      - name: Cache Gradle Packages & Wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/config.xml', '**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Install Android SDK Packages
+        run: |
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/16.0/bin:$ANDROID_HOME/platform-tools:$PATH"
+          mkdir -p "$ANDROID_HOME"
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install Apache Cordova Globally
         run: npm install -g cordova
 
-      - name: Prepare Cordova project & copy HTML
+      - name: Prepare Cordova Project Structure & Logo
         run: |
-          mkdir -p www res/xml
-          if [ -f "MaSuFa_PoultryPro_v4_PDF_Backup_Fix.html" ]; then
-            cp MaSuFa_PoultryPro_v4_PDF_Backup_Fix.html www/index.html
-          elif [ -f "MaSuFa_PoultryPro_v3_Clean_Header.html" ]; then
-            cp MaSuFa_PoultryPro_v3_Clean_Header.html www/index.html
-          elif [ -f "index.html" ]; then
-            cp index.html www/index.html
-          elif [ ! -f "www/index.html" ]; then
-            echo "No HTML source file found"
-            exit 1
+          rm -rf cordova_app
+          mkdir -p www res/anim res/drawable res/layout
+
+          for item in *; do
+            if [ "$item" != "www" ] && [ "$item" != "config.xml" ] && [ "$item" != "res" ] && [ "$item" != "icon.png" ] && [ "$item" != "splash.png" ] && [ "$item" != "logo.png" ] && [ "$item" != ".github" ] && [ "$item" != "cordova_app" ]; then
+              mv "$item" www/ 2>/dev/null || true
+            fi
+          done
+
+          if [ ! -f "www/index.html" ]; then
+            if [ -f "www/MaSuFa_PoultryPro_Final_With_PDF_Logo.html" ]; then
+              cp www/MaSuFa_PoultryPro_Final_With_PDF_Logo.html www/index.html
+            elif [ -f "www/MaSuFa_PoultryPro_Complete_PDF_Ready.html" ]; then
+              cp www/MaSuFa_PoultryPro_Complete_PDF_Ready.html www/index.html
+            elif [ -f "www/MaSuFa_PoultryPro_v4_PDF_Backup_Fix.html" ]; then
+              cp www/MaSuFa_PoultryPro_v4_PDF_Backup_Fix.html www/index.html
+            elif [ -f "www/index.html" ]; then
+              echo "Using existing www/index.html"
+            fi
           fi
-          cat > res/xml/file_paths.xml << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <paths xmlns:android="http://schemas.android.com/apk/res/android">
-            <cache-path name="cache" path="." />
-            <external-cache-path name="external_cache" path="." />
-            <external-files-path name="files" path="." />
-          </paths>
-          EOF
 
-      - name: Add Android platform & plugins
+          if [ ! -f "res/drawable/logo.png" ]; then
+            if [ -f "icon.png" ]; then
+              cp icon.png res/drawable/logo.png
+            elif [ -f "logo.png" ]; then
+              cp logo.png res/drawable/logo.png
+            elif [ -f "splash.png" ]; then
+              cp splash.png res/drawable/logo.png
+            elif [ -f "www/icon.png" ]; then
+              cp www/icon.png res/drawable/logo.png
+            elif [ -f "www/logo.png" ]; then
+              cp www/logo.png res/drawable/logo.png
+            else
+              printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xdc\xccY\xe7\x00\x00\x00\x00IEND\xaeB`\x82' > res/drawable/logo.png
+            fi
+          fi
+
+          [ ! -f "icon.png" ] && cp res/drawable/logo.png icon.png
+          [ ! -f "splash.png" ] && cp res/drawable/logo.png splash.png
+
+      - name: Create Cordova App & Add Android Platform
         run: |
-          cordova platform add android || true
-          cordova plugin add cordova-plugin-file --nosave || true
-          cordova plugin add cordova-plugin-file-opener2 --nosave || true
-          cordova plugin add cordova-plugin-x-socialsharing --nosave || true
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/16.0/bin:$ANDROID_HOME/platform-tools:$PATH"
 
-      - name: Build Debug APK
-        run: cordova build android --debug
+          cordova create cordova_app com.masufa.poultryerp "MaSuFa Poultry Farm Pvt. Ltd."
+          if [ -f "config.xml" ]; then
+            cp config.xml cordova_app/config.xml
+          fi
 
-      - name: Upload APK artifact
+          printf '%s\n' \
+            '{' \
+            '  "android": {' \
+            '    "debug": {' \
+            '      "compileSdkVersion": 34,' \
+            '      "targetSdkVersion": 34,' \
+            '      "minSdkVersion": 24' \
+            '    }' \
+            '  }' \
+            '}' > cordova_app/build.json
+
+          [ -d "res" ] && cp -r res cordova_app/res
+          [ -f "icon.png" ] && cp icon.png cordova_app/icon.png
+          [ -f "splash.png" ] && cp splash.png cordova_app/splash.png
+          rm -rf cordova_app/www/*
+          cp -r www/* cordova_app/www/
+
+          cd cordova_app
+          cordova platform add android@13.0.0 --no-telemetry
+          cordova plugin add cordova-plugin-file@8.0.0 --no-telemetry || true
+          cordova plugin add cordova-plugin-file-opener2@4.0.0 --no-telemetry || true
+          cordova plugin add cordova-plugin-x-socialsharing@6.0.4 --no-telemetry || true
+          cordova plugin add cordova-plugin-android-permissions --no-telemetry || true
+          cordova plugin add cordova-plugin-statusbar --no-telemetry || true
+
+          cordova prepare android --no-telemetry
+          cordova plugin list
+
+      - name: Build Debug Android APK
+        run: |
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/16.0/bin:$ANDROID_HOME/platform-tools:$PATH"
+
+          cd cordova_app
+          attempt=1
+          max_attempts=3
+          until cordova build android --debug --no-telemetry -- --gradleArg=-PcdvCompileSdkVersion=34; do
+            if [ "$attempt" -ge "$max_attempts" ]; then
+              echo "Gradle build failed after $max_attempts attempts."
+              exit 1
+            fi
+            wait_sec=$((attempt * 20))
+            echo "Gradle build attempt $attempt failed. Retrying in ${wait_sec}s..."
+            sleep "$wait_sec"
+            attempt=$((attempt + 1))
+          done
+          cd ..
+          APK_FILE=$(find . -type f -name "*.apk" | head -n 1)
+          echo "Found APK: $APK_FILE"
+          cp "$APK_FILE" app-debug.apk
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MaSuFa-PoultryPro-APK
-          path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
+          name: MaSuFa-Poultry-ERP-APK
+          path: app-debug.apk
+          if-no-files-found: error
