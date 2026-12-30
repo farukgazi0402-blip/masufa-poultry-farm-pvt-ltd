@@ -46,10 +46,10 @@ jobs:
       - name: Install Apache Cordova Globally
         run: npm install -g cordova
 
-      - name: Prepare Cordova Project Structure & Logo
+      - name: Prepare Cordova Project Structure & Single Logo
         run: |
           rm -rf cordova_app
-          mkdir -p www res/xml res/anim res/drawable res/layout
+          mkdir -p www res/xml res/drawable
 
           cat > res/xml/file_paths.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
@@ -60,44 +60,30 @@ jobs:
           </paths>
           EOF
 
-          for item in *; do
-            if [ "$item" != "www" ] && [ "$item" != "config.xml" ] && [ "$item" != "res" ] && [ "$item" != "icon.png" ] && [ "$item" != "splash.png" ] && [ "$item" != "logo.png" ] && [ "$item" != ".github" ] && [ "$item" != "cordova_app" ]; then
-              mv "$item" www/ 2>/dev/null || true
+          # Keep only index.html in www/ (avoid copying old/backup HTML files)
+          if [ -f "index.html" ]; then
+            cp index.html www/index.html
+          elif [ -f "www/index.html" ]; then
+            :
+          else
+            LATEST_HTML=$(ls -t www/MaSuFa_PoultryPro_*.html MaSuFa_PoultryPro_*.html 2>/dev/null | head -n 1 || true)
+            [ -n "$LATEST_HTML" ] && cp "$LATEST_HTML" www/index.html
+          fi
+
+          # Single source image (no duplicate splash.png / extra mipmap copies)
+          SRC_IMG=""
+          for candidate in icon.png logo.png splash.png www/icon.png www/logo.png; do
+            if [ -f "$candidate" ]; then
+              SRC_IMG="$candidate"
+              break
             fi
           done
 
-          if [ ! -f "www/index.html" ]; then
-            if [ -f "www/MaSuFa_PoultryPro_TextPDF_Open_WhatsApp_Final.html" ]; then
-              cp www/MaSuFa_PoultryPro_TextPDF_Open_WhatsApp_Final.html www/index.html
-            elif [ -f "www/MaSuFa_PoultryPro_Direct_Fingerprint_Final.html" ]; then
-              cp www/MaSuFa_PoultryPro_Direct_Fingerprint_Final.html www/index.html
-            elif [ -f "www/MaSuFa_PoultryPro_Lock_Eye_Confirm_Resume.html" ]; then
-              cp www/MaSuFa_PoultryPro_Lock_Eye_Confirm_Resume.html www/index.html
-            elif [ -f "www/MaSuFa_PoultryPro_PDF_Always_Chooser_Final.html" ]; then
-              cp www/MaSuFa_PoultryPro_PDF_Always_Chooser_Final.html www/index.html
-            elif [ -f "www/MaSuFa_PoultryPro_All_PDF_FastBoot_Lock_Final.html" ]; then
-              cp www/MaSuFa_PoultryPro_All_PDF_FastBoot_Lock_Final.html www/index.html
-            fi
+          if [ -n "$SRC_IMG" ]; then
+            cp "$SRC_IMG" res/drawable/logo.png
+          else
+            printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xdc\xccY\xe7\x00\x00\x00\x00IEND\xaeB`\x82' > res/drawable/logo.png
           fi
-
-          if [ ! -f "res/drawable/logo.png" ]; then
-            if [ -f "icon.png" ]; then
-              cp icon.png res/drawable/logo.png
-            elif [ -f "logo.png" ]; then
-              cp logo.png res/drawable/logo.png
-            elif [ -f "splash.png" ]; then
-              cp splash.png res/drawable/logo.png
-            elif [ -f "www/icon.png" ]; then
-              cp www/icon.png res/drawable/logo.png
-            elif [ -f "www/logo.png" ]; then
-              cp www/logo.png res/drawable/logo.png
-            else
-              printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xdc\xccY\xe7\x00\x00\x00\x00IEND\xaeB`\x82' > res/drawable/logo.png
-            fi
-          fi
-
-          [ ! -f "icon.png" ] && cp res/drawable/logo.png icon.png
-          [ ! -f "splash.png" ] && cp res/drawable/logo.png splash.png
 
       - name: Create Cordova App & Add Android Platform
         run: |
@@ -106,9 +92,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/16.0/bin:$ANDROID_HOME/platform-tools:$PATH"
 
           cordova create cordova_app com.masufa.poultryerp "MaSuFa Poultry Farm"
-          if [ -f "config.xml" ]; then
-            cp config.xml cordova_app/config.xml
-          fi
+          [ -f "config.xml" ] && cp config.xml cordova_app/config.xml
 
           printf '%s\n' \
             '{' \
@@ -121,28 +105,21 @@ jobs:
             '  }' \
             '}' > cordova_app/build.json
 
-          [ -d "res" ] && cp -r res cordova_app/res
-          [ -f "icon.png" ] && cp icon.png cordova_app/icon.png
-          [ -f "splash.png" ] && cp splash.png cordova_app/splash.png
+          mkdir -p cordova_app/res/xml cordova_app/res/drawable
+          cp res/xml/file_paths.xml cordova_app/res/xml/file_paths.xml
+          cp res/drawable/logo.png cordova_app/res/drawable/logo.png
+
           rm -rf cordova_app/www/*
           cp -r www/* cordova_app/www/
 
           cd cordova_app
           cordova platform add android@13.0.0 --no-telemetry
-          cordova plugin add cordova-plugin-file@8.0.0 --no-telemetry || true
+          cordova plugin add cordova-plugin-file@8.1.3 --no-telemetry || true
           cordova plugin add cordova-plugin-file-opener2@4.0.0 --no-telemetry || true
           cordova plugin add cordova-plugin-x-socialsharing@6.0.4 --no-telemetry || true
           cordova plugin add cordova-plugin-android-permissions --no-telemetry || true
           cordova plugin add cordova-plugin-statusbar --no-telemetry || true
           cordova plugin add cordova-plugin-fingerprint-aio --no-telemetry || true
-
-          if [ -f "icon.png" ]; then
-            for d in platforms/android/app/src/main/res/mipmap-*; do
-              [ -d "$d" ] && cp icon.png "$d/ic_launcher.png" 2>/dev/null || true
-              [ -d "$d" ] && cp icon.png "$d/ic_launcher_round.png" 2>/dev/null || true
-              [ -d "$d" ] && cp icon.png "$d/ic_launcher_foreground.png" 2>/dev/null || true
-            done
-          fi
 
           cordova prepare android --no-telemetry
           cordova plugin list
@@ -171,7 +148,7 @@ jobs:
             attempt=$((attempt + 1))
           done
           cd ..
-          APK_FILE=$(find . -type f -name "*.apk" | head -n 1)
+          APK_FILE=$(find cordova_app/platforms/android/app/build/outputs/apk/debug -type f -name "*.apk" | head -n 1)
           echo "Found APK: $APK_FILE"
           cp "$APK_FILE" app-debug.apk
 
