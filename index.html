@@ -17478,5 +17478,541 @@ window.createPdfBlobFromText = createPdfBlobFromText;
 })();
 </script>
 
+
+<script>
+/* MASUFA_LOCK_SINGLE_PROMPT_MINIMIZE_ONLY_V11 */
+(function () {
+  var BIO_KEY = 'MASUFA_LOCK_BIO_ENABLED';
+  var PIN_KEY = 'MASUFA_LOCK_PIN_ENABLED';
+  var PIN_VAL = 'MASUFA_LOCK_PIN_VALUE';
+  var PDF_GRACE_MS = 25000;
+  var COOLDOWN_MS = 4000;
+
+  var _inFlight = false;
+  var _lastSuccessAt = 0;
+  var _lastHiddenAt = 0;
+  var _pdfSuppressUntil = 0;
+  var _wasBackgrounded = false;
+
+  function setBlur(on) {
+    var ov = document.getElementById('app-lock-overlay');
+    var shell = document.getElementById('app-shell');
+    if (shell) {
+      shell.style.filter = on ? 'blur(10px)' : '';
+      shell.style.transition = 'filter 0.16s ease';
+    }
+    if (ov) {
+      ov.style.backdropFilter = on ? 'blur(12px)' : '';
+      ov.style.webkitBackdropFilter = on ? 'blur(12px)' : '';
+      ov.style.background = on
+        ? 'rgba(232, 245, 238, 0.72)'
+        : 'linear-gradient(135deg, #e8f5ee 0%, #f7f8f3 52%, #f4efe0 100%)';
+    }
+  }
+
+  function hideOverlay() {
+    var ov = document.getElementById('app-lock-overlay');
+    if (ov) {
+      ov.classList.add('hidden');
+      ov.style.display = 'none';
+    }
+    setBlur(false);
+  }
+
+  function isBioOn() {
+    return localStorage.getItem(BIO_KEY) === '1';
+  }
+  function isPinOn() {
+    return localStorage.getItem(PIN_KEY) === '1' && !!localStorage.getItem(PIN_VAL);
+  }
+
+  function suppressLockForPdf() {
+    _pdfSuppressUntil = Date.now() + PDF_GRACE_MS;
+    window._appUnlockedThisSession = true;
+    window._lockGraceUntil = Date.now() + PDF_GRACE_MS;
+    _wasBackgrounded = false;
+    hideOverlay();
+  }
+
+  // Wrap PDF save/open and Cordova fileOpener2 so PDF viewing never triggers lock
+  if (window.MSAppNativeBridge && typeof window.MSAppNativeBridge.saveAndOpenPdfFile === 'function') {
+    var _origBridge = window.MSAppNativeBridge.saveAndOpenPdfFile;
+    window.MSAppNativeBridge.saveAndOpenPdfFile = function () {
+      suppressLockForPdf();
+      return _origBridge.apply(this, arguments);
+    };
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    var txt = (btn.textContent || '').toUpperCase();
+    var id = (btn.id || '').toLowerCase();
+    if (id.indexOf('pdf') !== -1 || txt.indexOf('PDF') !== -1 || id.indexOf('whatsapp') !== -1) {
+      suppressLockForPdf();
+    }
+  }, true);
+
+  function callFingerprintOnce(onOk, onFail) {
+    if (window.Fingerprint && typeof window.Fingerprint.show === 'function') {
+      try {
+        window.Fingerprint.show(
+          {
+            clientId: 'MaSuFaPoultryERP',
+            clientSecret: 'masufa_bio_secret',
+            disableBackup: false,
+            title: 'MaSuFa Poultry Farm',
+            subtitle: 'Verify fingerprint to unlock'
+          },
+          function () { if (onOk) onOk(); },
+          function (err) { if (onFail) onFail(err); }
+        );
+        return true;
+      } catch (e) {}
+    }
+    if (window.cordova && window.cordova.plugins && window.cordova.plugins.fingerprint && typeof window.cordova.plugins.fingerprint.authenticate === 'function') {
+      try {
+        window.cordova.plugins.fingerprint.authenticate(
+          {
+            clientId: 'MaSuFaPoultryERP',
+            disableBackup: false,
+            title: 'MaSuFa Poultry Farm',
+            description: 'Verify fingerprint to unlock'
+          },
+          function () { if (onOk) onOk(); },
+          function (err) { if (onFail) onFail(err); }
+        );
+        return true;
+      } catch (e) {}
+    }
+    return false;
+  }
+
+  window.triggerFingerprintUnlock = function () {
+    if (_inFlight) return;
+    if (Date.now() < _pdfSuppressUntil) { hideOverlay(); return; }
+    if (Date.now() - _lastSuccessAt < COOLDOWN_MS) { hideOverlay(); return; }
+
+    _inFlight = true;
+    setBlur(true);
+
+    var started = callFingerprintOnce(
+      function () {
+        _inFlight = false;
+        _lastSuccessAt = Date.now();
+        _wasBackgrounded = false;
+        window._appUnlockedThisSession = true;
+        window._lockGraceUntil = Date.now() + 5000;
+        hideOverlay();
+      },
+      function () {
+        _inFlight = false;
+        var ov = document.getElementById('app-lock-overlay');
+        var pinArea = document.getElementById('app-lock-pin-area');
+        var bioArea = document.getElementById('app-lock-bio-area');
+        if (pinArea) pinArea.classList.add('hidden');
+        if (bioArea) bioArea.classList.remove('hidden');
+        if (ov) {
+          setBlur(true);
+          ov.style.display = 'flex';
+          ov.classList.remove('hidden');
+        }
+      }
+    );
+
+    if (!started) {
+      _inFlight = false;
+      window._appUnlockedThisSession = true;
+      hideOverlay();
+    }
+  };
+
+  window.showAppLockIfNeeded = function (forceFromMinimize) {
+    if (Date.now() < _pdfSuppressUntil) {
+      hideOverlay();
+      return;
+    }
+    if (!forceFromMinimize && window._appUnlockedThisSession) {
+      hideOverlay();
+      return;
+    }
+    if (_inFlight || (Date.now() - _lastSuccessAt < COOLDOWN_MS)) {
+      return;
+    }
+
+    var bioOn = isBioOn();
+    var pinOn = isPinOn();
+    if (!bioOn && !pinOn) {
+      hideOverlay();
+      return;
+    }
+
+    if (bioOn) {
+      // Single fingerprint prompt only; never show PIN box behind it
+      hideOverlay();
+      setBlur(true);
+      setTimeout(function () {
+        if (!window._appUnlockedThisSession || forceFromMinimize) {
+          window.triggerFingerprintUnlock();
+        }
+      }, 100);
+      return;
+    }
+
+    // PIN only (when fingerprint is OFF)
+    var ov = document.getElementById('app-lock-overlay');
+    var pinArea = document.getElementById('app-lock-pin-area');
+    var bioArea = document.getElementById('app-lock-bio-area');
+    if (bioArea) bioArea.classList.add('hidden');
+    if (pinArea) pinArea.classList.remove('hidden');
+    if (ov) {
+      setBlur(true);
+      ov.style.display = 'flex';
+      ov.classList.remove('hidden');
+    }
+  };
+
+  // Mark unlocked on initial fresh open (only 1 fingerprint prompt on open)
+  document.addEventListener('deviceready', function () {
+    if (Date.now() < _pdfSuppressUntil) { hideOverlay(); return; }
+    if (!window._v11InitialPromptDone) {
+      window._v11InitialPromptDone = true;
+      if (isBioOn()) {
+        window._appUnlockedThisSession = false;
+        window.showAppLockIfNeeded(true);
+      }
+    }
+  }, false);
+
+  document.addEventListener('pause', function () {
+    if (Date.now() < _pdfSuppressUntil) return;
+    if (_inFlight) return;
+    _lastHiddenAt = Date.now();
+    _wasBackgrounded = true;
+    window._appUnlockedThisSession = false;
+  }, false);
+
+  document.addEventListener('resume', function () {
+    if (Date.now() < _pdfSuppressUntil) {
+      _wasBackgrounded = false;
+      hideOverlay();
+      return;
+    }
+    if (_inFlight || (Date.now() - _lastSuccessAt < COOLDOWN_MS)) return;
+    if (_wasBackgrounded) {
+      _wasBackgrounded = false;
+      window.showAppLockIfNeeded(true);
+    }
+  }, false);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+      if (Date.now() < _pdfSuppressUntil || _inFlight) return;
+      _lastHiddenAt = Date.now();
+      _wasBackgrounded = true;
+      window._appUnlockedThisSession = false;
+    } else if (document.visibilityState === 'visible') {
+      if (Date.now() < _pdfSuppressUntil) {
+        _wasBackgrounded = false;
+        hideOverlay();
+        return;
+      }
+      if (_inFlight || (Date.now() - _lastSuccessAt < COOLDOWN_MS)) return;
+      if (_wasBackgrounded && (Date.now() - _lastHiddenAt > 900)) {
+        _wasBackgrounded = false;
+        window.showAppLockIfNeeded(true);
+      }
+    }
+  }, true);
+})();
+</script>
+
+
+<script>
+/* MASUFA_FEED_TABS_PDF_BACK_PERMS_V12 */
+(function () {
+  function nowTime12() {
+    if (typeof formatTimeWithSeconds === "function") {
+      var t = formatTimeWithSeconds("");
+      if (t && /\d{1,2}:\d{2}/.test(t)) return t;
+    }
+    var d = new Date();
+    var h = d.getHours();
+    var ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return String(h).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0") + " " + ap;
+  }
+
+  function safePdfText(s) {
+    return String(s == null ? "" : s)
+      .replace(/₹/g, "Rs.")
+      .replace(/•/g, "-")
+      .replace(/[^\x20-\x7E]/g, " ")
+      .replace(/\\/g, "\\\\")
+      .replace(/\(/g, "\\(")
+      .replace(/\)/g, "\\)");
+  }
+
+  function buildCenteredBoxedPdf(title, subtitle, headers, weights, rows, footerText) {
+    var pageW = 595.28, pageH = 841.89, mx = 18, innerW = pageW - mx * 2;
+    var wSum = weights.reduce(function (a, b) { return a + b; }, 0) || 100;
+    var colW = weights.map(function (w) { return (innerW * w) / wSum; });
+    var pages = [], ops = [], y = 20;
+
+    function rect(x, ty, w, h, fill, stroke, sw) {
+      ops.push("q");
+      if (fill) ops.push(fill[0] + " " + fill[1] + " " + fill[2] + " rg");
+      if (stroke) {
+        ops.push((sw || 0.75) + " w");
+        ops.push(stroke[0] + " " + stroke[1] + " " + stroke[2] + " RG");
+      }
+      ops.push(x.toFixed(2) + " " + (pageH - (ty + h)).toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re");
+      if (fill && stroke) ops.push("B");
+      else if (fill) ops.push("f");
+      else if (stroke) ops.push("S");
+      ops.push("Q");
+    }
+
+    function txtCenter(str, cx, ty, sz, bold, col) {
+      var s = safePdfText(str);
+      var c = col || [0.08, 0.12, 0.20];
+      var estW = s.length * sz * (bold ? 0.54 : 0.48);
+      var x = cx - estW / 2;
+      ops.push("BT " + (bold ? "/F2" : "/F1") + " " + sz + " Tf " + c[0] + " " + c[1] + " " + c[2] + " rg " + x.toFixed(2) + " " + (pageH - ty).toFixed(2) + " Td (" + s + ") Tj ET");
+    }
+
+    function drawHeader() {
+      y = 20;
+      var farm = (typeof appData !== "undefined" && appData.settings && appData.settings.farmName) || "MASUFA POULTRY FARM PVT. LTD.";
+      rect(mx, y, innerW, 44, [0.05, 0.30, 0.33], [0.05, 0.30, 0.33], 1);
+      txtCenter(farm, mx + innerW / 2, y + 18, 13, true, [1, 1, 1]);
+      txtCenter(title + (subtitle ? "  |  " + subtitle : ""), mx + innerW / 2, y + 34, 8.5, true, [0.92, 0.98, 0.96]);
+      y += 50;
+
+      var hdrH = 24, cx = mx;
+      for (var i = 0; i < headers.length; i++) {
+        rect(cx, y, colW[i], hdrH, [0.08, 0.36, 0.40], [0.15, 0.28, 0.34], 0.8);
+        txtCenter(headers[i], cx + colW[i] / 2, y + 15.2, 7.6, true, [1, 1, 1]);
+        cx += colW[i];
+      }
+      y += hdrH;
+    }
+
+    drawHeader();
+
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r], split = [], maxL = 1;
+      for (var c = 0; c < headers.length; c++) {
+        var ls = String(row[c] == null ? "" : row[c]).split("\n");
+        split.push(ls);
+        if (ls.length > maxL) maxL = ls.length;
+      }
+      var rH = Math.max(26, maxL * 10.5 + 8);
+      if (y + rH > pageH - 48) {
+        pages.push(ops.join("\n") + "\n");
+        ops = [];
+        drawHeader();
+      }
+      var bg = (r % 2 === 1) ? [0.965, 0.985, 0.995] : [1, 1, 1];
+      var cx = mx;
+      for (var c = 0; c < headers.length; c++) {
+        rect(cx, y, colW[c], rH, bg, [0.42, 0.49, 0.56], 0.75);
+        var ls = split[c];
+        var gap = 9.8;
+        var startTy = y + (rH - (ls.length - 1) * gap) / 2 + 3.0;
+        for (var l = 0; l < ls.length; l++) {
+          var isTime = (c === 0 && l > 0);
+          txtCenter(ls[l].slice(0, 34), cx + colW[c] / 2, startTy + l * gap, isTime ? 6.6 : 7.4, (c === 0 && l === 0) || c === headers.length - 1, isTime ? [0.38, 0.44, 0.52] : [0.08, 0.12, 0.19]);
+        }
+        cx += colW[c];
+      }
+      y += rH;
+    }
+
+    if (footerText) {
+      if (y + 34 > pageH - 20) {
+        pages.push(ops.join("\n") + "\n");
+        ops = [];
+        y = 28;
+      }
+      y += 6;
+      rect(mx, y, innerW, 24, [0.92, 0.98, 0.96], [0.10, 0.55, 0.45], 0.8);
+      txtCenter(footerText, mx + innerW / 2, y + 15.5, 8.2, true, [0.04, 0.35, 0.28]);
+    }
+    pages.push(ops.join("\n") + "\n");
+
+    var pCount = pages.length, pIds = [], cIds = [], nid = 5;
+    for (var p = 0; p < pCount; p++) { pIds.push(nid++); cIds.push(nid++); }
+    var objs = [
+      "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+      "2 0 obj\n<< /Type /Pages /Kids [" + pIds.map(function (id) { return id + " 0 R"; }).join(" ") + "] /Count " + pCount + " >>\nendobj\n",
+      "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+      "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n"
+    ];
+    for (var p = 0; p < pCount; p++) {
+      objs.push(pIds[p] + " 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pageW + " " + pageH + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + cIds[p] + " 0 R >>\nendobj\n");
+      objs.push(cIds[p] + " 0 obj\n<< /Length " + pages[p].length + " >>\nstream\n" + pages[p] + "endstream\nendobj\n");
+    }
+    var pdf = "%PDF-1.4\n", offs = [0];
+    for (var i = 0; i < objs.length; i++) { offs.push(pdf.length); pdf += objs[i]; }
+    var xref = pdf.length;
+    pdf += "xref\n0 " + (objs.length + 1) + "\n0000000000 65535 f \n";
+    for (var i = 1; i <= objs.length; i++) pdf += String(offs[i]).padStart(10, "0") + " 00000 n \n";
+    pdf += "trailer\n<< /Size " + (objs.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+    var bytes = new Uint8Array(pdf.length);
+    for (var i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
+    return new Blob([bytes], { type: "application/pdf" });
+  }
+
+  // 1. Respect selected tab in Feed Management (CONSUMPTION LOGS vs BUY FEED LOGS)
+  window.openFeedLogPdfPopup = function () {
+    var activeTab = (typeof feedLogTab !== "undefined" ? feedLogTab : "eaten");
+    var filterBatch = (document.getElementById("feed-log-batch-filter") && document.getElementById("feed-log-batch-filter").value) || "ALL";
+    var batchObj = filterBatch !== "ALL" ? (appData.batches || []).find(function (b) { return b.id === filterBatch; }) : null;
+    var batchScope = batchObj ? batchObj.name : "ALL BATCHES";
+    var bagKg = (typeof BAG_WEIGHT_KG !== "undefined") ? BAG_WEIGHT_KG : 50;
+
+    if (activeTab === "bought") {
+      var buys = (appData.feedPurchases || []).filter(function (p) {
+        return filterBatch === "ALL" || p.batchId === filterBatch;
+      }).sort(function (a, b) {
+        return ((b.date || "") + "__" + (b.id || "")).localeCompare((a.date || "") + "__" + (a.id || ""));
+      });
+      var totalBags = 0, totalAmt = 0;
+      var buyRows = buys.map(function (p) {
+        var b = (appData.batches || []).find(function (x) { return x.id === p.batchId; });
+        var bags = Number(p.bags || 0);
+        var amt = Math.round(bags * Number(p.rate || 0));
+        totalBags += bags;
+        totalAmt += amt;
+        var dStr = (typeof formatDateDDMMYYYY === "function") ? formatDateDDMMYYYY(p.date) : (p.date || "");
+        var tStr = (typeof getEntryTime === "function") ? getEntryTime(p) : nowTime12();
+        return [
+          dStr + "\n" + tStr,
+          b ? b.name : "BATCH",
+          ((p.type || "MASH") + (p.company ? "\n" + p.company : "")).toUpperCase(),
+          (p.supplier || p.company || "DIRECT").toUpperCase(),
+          bags + " Bags\n@ Rs." + p.rate,
+          "Rs." + amt.toLocaleString("en-IN")
+        ];
+      });
+      var buyBlob = buildCenteredBoxedPdf(
+        "BUY FEED LOGS REPORT",
+        batchScope,
+        ["DATE", "BATCH", "TYPE / COMPANY", "SUPPLIER", "QTY & RATE", "TOTAL"],
+        [19, 14, 21, 18, 14, 14],
+        buyRows,
+        "ENTRIES: " + buyRows.length + "   |   TOTAL BAGS: " + totalBags.toFixed(1) + "   |   TOTAL AMOUNT: Rs." + totalAmt.toLocaleString("en-IN")
+      );
+      window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_Buy_Feed_Logs_" + (filterBatch === "ALL" ? "ALL" : batchScope.replace(/[^a-zA-Z0-9_-]/g, "_")) + ".pdf", buyBlob);
+      return;
+    }
+
+    // CONSUMPTION LOGS
+    var cons = (appData.feedConsumption || []).filter(function (c) {
+      return filterBatch === "ALL" || c.batchId === filterBatch;
+    }).sort(function (a, b) {
+      return ((b.date || "") + "__" + (b.id || "")).localeCompare((a.date || "") + "__" + (a.id || ""));
+    });
+    var totalKg = 0;
+    var consRows = cons.map(function (c) {
+      var b = (appData.batches || []).find(function (x) { return x.id === c.batchId; });
+      var kgVal = typeof c.kg === "number" ? Number(c.kg) : +(Number(c.bags || 0) * bagKg).toFixed(1);
+      var bagsVal = +(kgVal / bagKg).toFixed(2);
+      totalKg += kgVal;
+      var dStr = (typeof formatDateDDMMYYYY === "function") ? formatDateDDMMYYYY(c.date) : (c.date || "");
+      var tStr = (typeof getEntryTime === "function") ? getEntryTime(c) : nowTime12();
+      return [
+        dStr + "\n" + tStr,
+        b ? b.name : "BATCH",
+        kgVal + " Kg",
+        bagsVal + " Bags",
+        (c.notes || "DAILY FEED").toUpperCase()
+      ];
+    });
+    var consBlob = buildCenteredBoxedPdf(
+      "FEED CONSUMPTION LOGS REPORT",
+      batchScope,
+      ["DATE", "BATCH", "CONSUMED (KG)", "BAGS", "NOTES"],
+      [21, 18, 17, 14, 30],
+      consRows,
+      "ENTRIES: " + consRows.length + "   |   TOTAL CONSUMED: " + totalKg.toFixed(1) + " KG (" + (totalKg / bagKg).toFixed(2) + " BAGS)"
+    );
+    window.MSAppNativeBridge.saveAndOpenPdfFile("MaSuFa_Feed_Consumption_Logs_" + (filterBatch === "ALL" ? "ALL" : batchScope.replace(/[^a-zA-Z0-9_-]/g, "_")) + ".pdf", consBlob);
+  };
+
+  // 2. Clean Back-button stack: always step back page by page to Home ('dashboard') before exiting
+  function getActivePage() {
+    var sec = document.querySelector(".app-page:not(.hidden)");
+    return (sec && sec.id) ? sec.id.replace(/^page-/, "") : "dashboard";
+  }
+
+  function handleStepBack(e) {
+    if (e && typeof e.preventDefault === "function") e.preventDefault();
+    var modals = [
+      "masufa-pdf-action-modal", "entry-confirm-modal", "sale-action-modal",
+      "batch-action-modal", "fab-context-modal", "a4-report-modal",
+      "feedlog-action-modal", "page-date-range-modal",
+      "supplier-payment-popup-modal", "customer-payment-action-modal",
+      "ledger-payment-popup-modal"
+    ];
+    for (var i = 0; i < modals.length; i++) {
+      var m = document.getElementById(modals[i]);
+      if (m && !m.classList.contains("hidden")) {
+        m.classList.add("hidden");
+        return false;
+      }
+    }
+
+    var active = getActivePage();
+    if (active !== "dashboard") {
+      if (typeof window.goBack === "function") {
+        window.goBack();
+      } else if (typeof window.navigateTo === "function") {
+        window.navigateTo("dashboard", true);
+      }
+      return false;
+    }
+
+    // Already on Home ('dashboard'): exit app cleanly
+    if (navigator.app && typeof navigator.app.exitApp === "function") {
+      navigator.app.exitApp();
+    }
+    return true;
+  }
+
+  document.addEventListener("backbutton", handleStepBack, true);
+
+  // 3. Request all 3 runtime permissions sequentially on first launch (Camera, Location, Storage/Media)
+  function requestThreeRuntimePermissionsSequentially() {
+    if (!window.cordova || !window.cordova.plugins || !window.cordova.plugins.permissions) return;
+    var perms = window.cordova.plugins.permissions;
+    var queue = [
+      perms.CAMERA,
+      perms.ACCESS_FINE_LOCATION,
+      perms.READ_MEDIA_IMAGES || perms.READ_EXTERNAL_STORAGE || perms.WRITE_EXTERNAL_STORAGE
+    ].filter(Boolean);
+
+    function next(idx) {
+      if (idx >= queue.length) return;
+      var p = queue[idx];
+      perms.checkPermission(p, function (status) {
+        if (status && status.hasPermission) {
+          next(idx + 1);
+        } else {
+          perms.requestPermission(p, function () { next(idx + 1); }, function () { next(idx + 1); });
+        }
+      }, function () {
+        perms.requestPermission(p, function () { next(idx + 1); }, function () { next(idx + 1); });
+      });
+    }
+    next(0);
+  }
+
+  document.addEventListener("deviceready", function () {
+    setTimeout(requestThreeRuntimePermissionsSequentially, 600);
+  }, false);
+})();
+</script>
+
 </body>
 </html>
