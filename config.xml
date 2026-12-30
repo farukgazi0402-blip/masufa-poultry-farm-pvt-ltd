@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <widget id="com.masufa.poultryerp" version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0">
-    <name>MaSuFa Poultry Farm Pvt. Ltd.</name>
-    <description>MaSuFa Poultry Farm Pvt. Ltd. ERP application with Vector PDF generation, viewer chooser, file opening, and text backup support</description>
+    <name>MaSuFa Poultry Farm</name>
+    <description>MaSuFa Poultry Farm Pvt. Ltd. ERP application with text-based PDF generation, viewer chooser, file opening, and text backup support</description>
     <author email="support@masufa.example" href="">Faruk Gazi</author>
     <content src="index.html" />
     <access origin="*" />
@@ -35,7 +35,12 @@
 
     <platform name="android">
         <allow-intent href="market:*" />
-        <icon src="icon.png" />
+        <icon src="icon.png" density="ldpi" />
+        <icon src="icon.png" density="mdpi" />
+        <icon src="icon.png" density="hdpi" />
+        <icon src="icon.png" density="xhdpi" />
+        <icon src="icon.png" density="xxhdpi" />
+        <icon src="icon.png" density="xxxhdpi" />
         <preference name="android-minSdkVersion" value="24" />
         <preference name="android-targetSdkVersion" value="34" />
         <preference name="android-compileSdkVersion" value="34" />
@@ -50,6 +55,19 @@
         <edit-config file="app/src/main/AndroidManifest.xml" mode="merge" target="/manifest/application">
             <application android:requestLegacyExternalStorage="true" android:usesCleartextTraffic="true" />
         </edit-config>
+
+        <config-file target="app/src/main/AndroidManifest.xml" parent="/manifest/application">
+            <provider
+                android:name="androidx.core.content.FileProvider"
+                android:authorities="${applicationId}.fileprovider"
+                android:exported="false"
+                android:grantUriPermissions="true">
+                <meta-data
+                    android:name="android.support.FILE_PROVIDER_PATHS"
+                    android:resource="@xml/file_paths" />
+            </provider>
+        </config-file>
+        <resource-file src="res/xml/file_paths.xml" target="app/src/main/res/xml/file_paths.xml" />
 
         <config-file target="AndroidManifest.xml" parent="/manifest/queries">
             <intent>
