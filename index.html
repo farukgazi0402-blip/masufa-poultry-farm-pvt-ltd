@@ -14905,5 +14905,96 @@ window.createPdfBlobFromText = createPdfBlobFromText;
 })();
 </script>
 
+
+<script>
+/* MASUFA_CORDOVA_PDF_AND_BACKUP_BRIDGE_V1 */
+(function() {
+  function saveBlobToCordovaDir(dirEntry, fileName, fileBlob) {
+    return new Promise(function(resolve, reject) {
+      if (!dirEntry || typeof dirEntry.getFile !== 'function') { reject(new Error('Invalid dir')); return; }
+      dirEntry.getFile(fileName, { create: true, exclusive: false }, function(fileEntry) {
+        fileEntry.createWriter(function(fileWriter) {
+          fileWriter.onwriteend = function() { resolve(fileEntry); };
+          fileWriter.onerror = function(err) { reject(err || new Error('Write failed')); };
+          fileWriter.write(fileBlob);
+        }, reject);
+      }, reject);
+    });
+  }
+
+  function openFileWithCordovaPlugins(fileEntry, fileName, mimeType) {
+    return new Promise(function(resolve) {
+      var nativeUrl = fileEntry && (fileEntry.toURL ? fileEntry.toURL() : fileEntry.nativeURL);
+      if (!nativeUrl) { resolve(false); return; }
+      var mType = mimeType || 'application/pdf';
+      if (window.cordova && window.cordova.plugins && window.cordova.plugins.fileOpener2) {
+        window.cordova.plugins.fileOpener2.open(
+          nativeUrl,
+          mType,
+          {
+            success: function() { resolve(true); },
+            error: function() {
+              if (window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.share === 'function') {
+                window.plugins.socialsharing.share(null, fileName, nativeUrl, null, function() {}, function() {});
+              }
+              resolve(true);
+            }
+          }
+        );
+      } else if (window.plugins && window.plugins.socialsharing && typeof window.plugins.socialsharing.share === 'function') {
+        window.plugins.socialsharing.share(null, fileName, nativeUrl, null, function() {}, function() {});
+        resolve(true);
+      } else {
+        resolve(false);
+      }
+    });
+  }
+
+  async function saveAndOpenGenericFile(fileName, blob, mimeType, defaultExt) {
+    var safeName = String(fileName || ('file' + defaultExt)).replace(/[^a-zA-Z0-9._-]/g, '_');
+    if (!safeName.toLowerCase().endsWith(defaultExt)) safeName += defaultExt;
+    var finalBlob = (blob && blob.type === mimeType) ? blob : new Blob([blob], { type: mimeType });
+
+    if (window.cordova && window.cordova.file) {
+      var dirs = [
+        window.cordova.file.externalDataDirectory,
+        window.cordova.file.cacheDirectory,
+        window.cordova.file.dataDirectory
+      ].filter(Boolean);
+      for (var i = 0; i < dirs.length; i++) {
+        try {
+          var dirEntry = await new Promise(function(res, rej) { window.resolveLocalFileSystemURL(dirs[i], res, rej); });
+          var savedEntry = await saveBlobToCordovaDir(dirEntry, safeName, finalBlob);
+          var opened = await openFileWithCordovaPlugins(savedEntry, safeName, mimeType);
+          if (opened) return true;
+        } catch (err) {}
+      }
+    }
+
+    var url = URL.createObjectURL(finalBlob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = safeName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function() { URL.revokeObjectURL(url); }, 4000);
+    return true;
+  }
+
+  window.MSAppNativeBridge = window.MSAppNativeBridge || {};
+  window.MSAppNativeBridge.saveAndOpenPdfFile = function(fileName, pdfBlob) {
+    return saveAndOpenGenericFile(fileName, pdfBlob, 'application/pdf', '.pdf');
+  };
+  window.MSAppNativeBridge.saveAndShareTextFile = function(fileName, textBlob) {
+    return saveAndOpenGenericFile(fileName, textBlob, 'text/plain;charset=utf-8', '.txt');
+  };
+
+  window.saveAndOpenPdf = function(fileName, pdfBlob) {
+    return window.MSAppNativeBridge.saveAndOpenPdfFile(fileName, pdfBlob);
+  };
+})();
+</script>
+
 </body>
 </html>
