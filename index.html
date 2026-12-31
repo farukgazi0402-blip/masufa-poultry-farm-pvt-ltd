@@ -649,6 +649,28 @@
     </div>
 
     <div id="app-shell" class="hidden">
+<!-- MASUFA_SPLASH_LOGO_COLOR_V17 -->
+<div id="masufa-drop-splash" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 42%,#6CC727 0%,#61B223 62%,#458019 100%);transition:opacity 0.35s ease;">
+  <div id="masufa-drop-title" style="font-family:'Outfit',sans-serif;font-weight:900;font-size:18px;letter-spacing:0.05em;color:#ffffff;text-shadow:0 2px 10px rgba(0,0,0,0.35);text-align:center;padding:0 16px;margin-bottom:14px;transform:translateY(-220px);opacity:0;transition:transform 0.65s cubic-bezier(0.22,1,0.36,1),opacity 0.45s ease;">
+    MASUFA POULTRY FARM PVT. LTD.
+  </div>
+  <img src="icon.png" alt="MaSuFa Logo" onerror="this.style.display='none'" style="width:118px;height:118px;border-radius:24px;object-fit:cover;box-shadow:0 14px 34px rgba(0,0,0,0.28);border:2px solid rgba(255,255,255,0.85);">
+</div>
+<script>
+(function(){
+  requestAnimationFrame(function(){
+    var t = document.getElementById('masufa-drop-title');
+    if (t) { t.style.transform = 'translateY(0)'; t.style.opacity = '1'; }
+  });
+  setTimeout(function(){
+    var s = document.getElementById('masufa-drop-splash');
+    if (!s) return;
+    s.style.opacity = '0';
+    setTimeout(function(){ if (s && s.parentNode) s.parentNode.removeChild(s); }, 360);
+  }, 1650);
+})();
+</script>
+
 
 
     <!-- ==================== FULL-WIDTH FLAT TOP BAR ==================== -->
@@ -18829,6 +18851,213 @@ window.createPdfBlobFromText = createPdfBlobFromText;
       }
     }
   }, true);
+})();
+</script>
+
+
+<script>
+/* MASUFA_SINGLE_SCREEN_UNLOCK_V16 */
+(function () {
+  var BIO_KEY = 'MASUFA_LOCK_BIO_ENABLED';
+  var PIN_KEY = 'MASUFA_LOCK_PIN_ENABLED';
+  var PIN_VAL = 'MASUFA_LOCK_PIN_VALUE';
+  var COOLDOWN_MS = 6000;
+  var PDF_GRACE_MS = 65000;
+
+  var _bioBusy = false;
+  var _lastOkAt = 0;
+  var _pdfSupUntil = 0;
+  var _screenOffPending = false;
+  var _hiddenAt = 0;
+  var _resumeTimer = null;
+
+  function isBioOn() {
+    return localStorage.getItem(BIO_KEY) === '1';
+  }
+  function isPinOn() {
+    return localStorage.getItem(PIN_KEY) === '1' && !!localStorage.getItem(PIN_VAL);
+  }
+
+  function clearLockOverlay() {
+    var ov = document.getElementById('app-lock-overlay');
+    var shell = document.getElementById('app-shell');
+    if (ov) {
+      ov.classList.add('hidden');
+      ov.style.display = 'none';
+      ov.style.backdropFilter = '';
+      ov.style.webkitBackdropFilter = '';
+    }
+    if (shell) shell.style.filter = '';
+  }
+
+  function markSessionUnlocked() {
+    _bioBusy = false;
+    _screenOffPending = false;
+    _lastOkAt = Date.now();
+    window._appUnlockedThisSession = true;
+    window._lockGraceUntil = Date.now() + COOLDOWN_MS;
+    clearLockOverlay();
+  }
+
+  function armPdfGrace() {
+    _pdfSupUntil = Date.now() + PDF_GRACE_MS;
+    markSessionUnlocked();
+  }
+
+  document.addEventListener('pointerdown', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('button, a, [onclick]') : null;
+    if (!el) return;
+    var meta = ((el.id || '') + ' ' + (el.getAttribute('onclick') || '') + ' ' + (el.textContent || '')).toLowerCase();
+    if (meta.indexOf('pdf') !== -1 || meta.indexOf('whatsapp') !== -1 || meta.indexOf('share') !== -1 || meta.indexOf('invoice') !== -1 || meta.indexOf('receipt') !== -1) {
+      armPdfGrace();
+    }
+  }, true);
+
+  function invokeBioOnce(onSuccess, onFail) {
+    if (window.Fingerprint && typeof window.Fingerprint.show === 'function') {
+      try {
+        window.Fingerprint.show(
+          {
+            clientId: 'MaSuFaPoultryERP',
+            clientSecret: 'masufa_bio_secret',
+            disableBackup: true,
+            title: 'MaSuFa Poultry Farm',
+            subtitle: 'Touch fingerprint once to unlock'
+          },
+          function () { if (onSuccess) onSuccess(); },
+          function (err) { if (onFail) onFail(err); }
+        );
+        return true;
+      } catch (e) {}
+    }
+    if (window.cordova && window.cordova.plugins && window.cordova.plugins.fingerprint && typeof window.cordova.plugins.fingerprint.authenticate === 'function') {
+      try {
+        window.cordova.plugins.fingerprint.authenticate(
+          {
+            clientId: 'MaSuFaPoultryERP',
+            disableBackup: true,
+            title: 'MaSuFa Poultry Farm',
+            description: 'Touch fingerprint once to unlock'
+          },
+          function () { if (onSuccess) onSuccess(); },
+          function (err) { if (onFail) onFail(err); }
+        );
+        return true;
+      } catch (e) {}
+    }
+    return false;
+  }
+
+  window.triggerFingerprintUnlock = function () {
+    if (Date.now() < _pdfSupUntil) { markSessionUnlocked(); return; }
+    if (_bioBusy || (Date.now() - _lastOkAt < COOLDOWN_MS)) return;
+
+    _bioBusy = true;
+    clearLockOverlay();
+    var shell = document.getElementById('app-shell');
+    if (shell) shell.style.filter = 'blur(8px)';
+
+    var started = invokeBioOnce(
+      function () {
+        markSessionUnlocked();
+      },
+      function () {
+        _bioBusy = false;
+        var ov = document.getElementById('app-lock-overlay');
+        var pinArea = document.getElementById('app-lock-pin-area');
+        var bioArea = document.getElementById('app-lock-bio-area');
+        if (pinArea) pinArea.classList.add('hidden');
+        if (bioArea) bioArea.classList.remove('hidden');
+        if (ov) {
+          ov.style.display = 'flex';
+          ov.classList.remove('hidden');
+        }
+      }
+    );
+
+    if (!started) {
+      markSessionUnlocked();
+    }
+  };
+
+  function runSingleUnlockFlow() {
+    if (Date.now() < _pdfSupUntil) { markSessionUnlocked(); return; }
+    if (_bioBusy || (Date.now() - _lastOkAt < COOLDOWN_MS)) return;
+
+    if (isBioOn()) {
+      clearLockOverlay();
+      var shell = document.getElementById('app-shell');
+      if (shell) shell.style.filter = 'blur(8px)';
+      setTimeout(function () {
+        if (Date.now() < _pdfSupUntil) { markSessionUnlocked(); return; }
+        window.triggerFingerprintUnlock();
+      }, 180);
+      return;
+    }
+
+    if (isPinOn()) {
+      var ov = document.getElementById('app-lock-overlay');
+      var pinArea = document.getElementById('app-lock-pin-area');
+      var bioArea = document.getElementById('app-lock-bio-area');
+      if (bioArea) bioArea.classList.add('hidden');
+      if (pinArea) pinArea.classList.remove('hidden');
+      if (ov) {
+        ov.style.display = 'flex';
+        ov.classList.remove('hidden');
+      }
+      return;
+    }
+
+    markSessionUnlocked();
+  }
+
+  window.showAppLockIfNeeded = function (mode) {
+    if (mode === 'minimize') {
+      clearLockOverlay();
+      return;
+    }
+    runSingleUnlockFlow();
+  };
+
+  document.addEventListener('pause', function () {
+    if (Date.now() < _pdfSupUntil || _bioBusy) return;
+    _hiddenAt = Date.now();
+    _screenOffPending = true;
+    window._appUnlockedThisSession = false;
+  }, false);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+      if (Date.now() < _pdfSupUntil || _bioBusy) return;
+      _hiddenAt = Date.now();
+      _screenOffPending = true;
+      window._appUnlockedThisSession = false;
+    } else if (document.visibilityState === 'visible') {
+      if (Date.now() < _pdfSupUntil) { markSessionUnlocked(); return; }
+      if (_bioBusy || (Date.now() - _lastOkAt < COOLDOWN_MS)) return;
+      if (_screenOffPending && (Date.now() - _hiddenAt > 1200)) {
+        clearTimeout(_resumeTimer);
+        _resumeTimer = setTimeout(function () {
+          _screenOffPending = false;
+          if (isBioOn()) runSingleUnlockFlow();
+          else clearLockOverlay();
+        }, 450);
+      }
+    }
+  }, true);
+
+  document.addEventListener('resume', function () {
+    if (Date.now() < _pdfSupUntil) { markSessionUnlocked(); return; }
+    if (_bioBusy || (Date.now() - _lastOkAt < COOLDOWN_MS)) return;
+    if (_screenOffPending) {
+      clearTimeout(_resumeTimer);
+      _resumeTimer = setTimeout(function () {
+        _screenOffPending = false;
+        if (isBioOn()) runSingleUnlockFlow();
+        else clearLockOverlay();
+      }, 450);
+    }
+  }, false);
 })();
 </script>
 
