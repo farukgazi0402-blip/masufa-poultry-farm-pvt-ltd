@@ -60,17 +60,13 @@ jobs:
           </paths>
           EOF
 
-          # Keep only index.html in www/ (avoid copying old/backup HTML files)
           if [ -f "index.html" ]; then
             cp index.html www/index.html
-          elif [ -f "www/index.html" ]; then
-            :
-          else
+          elif [ ! -f "www/index.html" ]; then
             LATEST_HTML=$(ls -t www/MaSuFa_PoultryPro_*.html MaSuFa_PoultryPro_*.html 2>/dev/null | head -n 1 || true)
             [ -n "$LATEST_HTML" ] && cp "$LATEST_HTML" www/index.html
           fi
 
-          # Single source image (no duplicate splash.png / extra mipmap copies)
           SRC_IMG=""
           for candidate in icon.png logo.png splash.png www/icon.png www/logo.png; do
             if [ -f "$candidate" ]; then
@@ -135,6 +131,25 @@ jobs:
             sed -i 's/rootProject.name = .*/rootProject.name = "MaSuFaPoultryFarm"/' platforms/android/cdv-gradle-name.gradle || true
           fi
 
+          MANIFEST="platforms/android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            python3 - "$MANIFEST" << 'PY'
+          import re, sys
+          p = sys.argv[1]
+          s = open(p, encoding="utf-8").read()
+          seen = set()
+          def dedup(m):
+              tag = m.group(0)
+              k = re.sub(r'\s+', ' ', tag.strip())
+              if k in seen:
+                  return ""
+              seen.add(k)
+              return tag
+          s2 = re.sub(r'<uses-permission\b[^>]*?/?>', dedup, s)
+          open(p, "w", encoding="utf-8").write(s2)
+          PY
+          fi
+
           attempt=1
           max_attempts=3
           until cordova build android --debug --no-telemetry -- --gradleArg=-PcdvCompileSdkVersion=34; do
@@ -147,10 +162,14 @@ jobs:
             sleep "$wait_sec"
             attempt=$((attempt + 1))
           done
-          cd ..
-          APK_FILE=$(find cordova_app/platforms/android/app/build/outputs/apk/debug -type f -name "*.apk" | head -n 1)
-          echo "Found APK: $APK_FILE"
-          cp "$APK_FILE" app-debug.apk
+
+          APK_FILE=$(find platforms/android/app/build/outputs/apk/debug -type f -name "*.apk" | head -n 1)
+          echo "Found APK: ${APK_FILE:-NONE}"
+          if [ -z "$APK_FILE" ]; then
+            echo "Debug APK not found!"
+            exit 1
+          fi
+          cp "$APK_FILE" ../app-debug.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
