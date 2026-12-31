@@ -46,10 +46,10 @@ jobs:
       - name: Install Apache Cordova Globally
         run: npm install -g cordova
 
-      - name: Prepare Cordova Project Structure & Single Logo
+      - name: Prepare Cordova Project Structure & Single Icon
         run: |
           rm -rf cordova_app
-          mkdir -p www res/xml res/drawable
+          mkdir -p www res/xml res/mipmap-xxxhdpi
 
           cat > res/xml/file_paths.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
@@ -68,7 +68,7 @@ jobs:
           fi
 
           SRC_IMG=""
-          for candidate in icon.png logo.png splash.png www/icon.png www/logo.png; do
+          for candidate in InShot_20270101_002326332.jpg icon.png logo.png splash.png www/icon.png www/logo.png; do
             if [ -f "$candidate" ]; then
               SRC_IMG="$candidate"
               break
@@ -76,9 +76,11 @@ jobs:
           done
 
           if [ -n "$SRC_IMG" ]; then
-            cp "$SRC_IMG" res/drawable/logo.png
+            cp "$SRC_IMG" res/mipmap-xxxhdpi/ic_launcher.png
+            cp "$SRC_IMG" www/icon.png
           else
-            printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xdc\xccY\xe7\x00\x00\x00\x00IEND\xaeB`\x82' > res/drawable/logo.png
+            printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xdc\xccY\xe7\x00\x00\x00\x00IEND\xaeB`\x82' > res/mipmap-xxxhdpi/ic_launcher.png
+            cp res/mipmap-xxxhdpi/ic_launcher.png www/icon.png
           fi
 
       - name: Create Cordova App & Add Android Platform
@@ -101,9 +103,9 @@ jobs:
             '  }' \
             '}' > cordova_app/build.json
 
-          mkdir -p cordova_app/res/xml cordova_app/res/drawable
+          mkdir -p cordova_app/res/xml cordova_app/res/mipmap-xxxhdpi
           cp res/xml/file_paths.xml cordova_app/res/xml/file_paths.xml
-          cp res/drawable/logo.png cordova_app/res/drawable/logo.png
+          cp res/mipmap-xxxhdpi/ic_launcher.png cordova_app/res/mipmap-xxxhdpi/ic_launcher.png
 
           rm -rf cordova_app/www/*
           cp -r www/* cordova_app/www/
@@ -120,7 +122,7 @@ jobs:
           cordova prepare android --no-telemetry
           cordova plugin list
 
-      - name: Build Debug Android APK
+      - name: Sync Native Splash Icon & Build Debug Android APK
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
@@ -134,7 +136,26 @@ jobs:
             sed -i 's/rootProject.name = .*/rootProject.name = "MaSuFaPoultryFarm"/' platforms/android/cdv-gradle-name.gradle || true
           fi
 
-          MANIFEST="platforms/android/app/src/main/AndroidManifest.xml"
+          RES_MAIN="platforms/android/app/src/main/res"
+          if [ -f "res/mipmap-xxxhdpi/ic_launcher.png" ]; then
+            for d in "$RES_MAIN"/mipmap-*; do
+              [ -d "$d" ] && cp res/mipmap-xxxhdpi/ic_launcher.png "$d/ic_launcher.png" 2>/dev/null || true
+              [ -d "$d" ] && cp res/mipmap-xxxhdpi/ic_launcher.png "$d/ic_launcher_round.png" 2>/dev/null || true
+              [ -d "$d" ] && cp res/mipmap-xxxhdpi/ic_launcher.png "$d/ic_launcher_foreground.png" 2>/dev/null || true
+            done
+            mkdir -p "$RES_MAIN/drawable"
+            cp res/mipmap-xxxhdpi/ic_launcher.png "$RES_MAIN/drawable/ic_cdv_splashscreen.png" 2>/dev/null || true
+          fi
+
+          for st in "$RES_MAIN"/values*/styles.xml "$RES_MAIN"/values*/themes.xml; do
+            if [ -f "$st" ]; then
+              sed -i 's/@mipmap\/ic_launcher_foreground/@drawable\/ic_cdv_splashscreen/g' "$st" || true
+              sed -i 's/android:windowSplashScreenAnimatedIcon.*/android:windowSplashScreenAnimatedIcon">@drawable\/ic_cdv_splashscreen<\/item>/g' "$st" || true
+              sed -i 's/android:windowSplashScreenBackground.*/android:windowSplashScreenBackground">#61B223<\/item>/g' "$st" || true
+            fi
+          done
+
+          MANIFEST="$RES_MAIN/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
             python3 - "$MANIFEST" << 'PY'
           import re, sys
