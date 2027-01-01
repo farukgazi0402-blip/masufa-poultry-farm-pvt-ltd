@@ -132,6 +132,13 @@ jobs:
             cd cordova_app
           fi
 
+          if [ ! -f "platforms/android/cordova/Api.js" ]; then
+            echo "Android Api.js missing, re-initializing android platform..."
+            cordova platform remove android --no-telemetry || true
+            cordova platform add android@13.0.0 --no-telemetry
+            cordova prepare android --no-telemetry
+          fi
+
           if [ -f "platforms/android/cdv-gradle-name.gradle" ]; then
             sed -i 's/rootProject.name = .*/rootProject.name = "MaSuFaPoultryFarm"/' platforms/android/cdv-gradle-name.gradle || true
           fi
@@ -180,6 +187,11 @@ jobs:
             if [ "$attempt" -ge "$max_attempts" ]; then
               echo "Gradle build failed after $max_attempts attempts."
               exit 1
+            fi
+            if [ ! -f "platforms/android/cordova/Api.js" ]; then
+              cordova platform remove android --no-telemetry || true
+              cordova platform add android@13.0.0 --no-telemetry
+              cordova prepare android --no-telemetry
             fi
             wait_sec=$((attempt * 20))
             echo "Gradle build attempt $attempt failed. Retrying in ${wait_sec}s..."
