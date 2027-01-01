@@ -49,7 +49,7 @@ jobs:
       - name: Prepare Cordova Project Structure & Single Icon
         run: |
           rm -rf cordova_app
-          mkdir -p www res/xml res/mipmap-xxxhdpi
+          mkdir -p www res/xml res/mipmap-xxxhdpi res/drawable
 
           cat > res/xml/file_paths.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
@@ -77,9 +77,11 @@ jobs:
 
           if [ -n "$SRC_IMG" ]; then
             cp "$SRC_IMG" res/mipmap-xxxhdpi/ic_launcher.png
+            cp "$SRC_IMG" res/drawable/ic_cdv_splashscreen.png
             cp "$SRC_IMG" www/icon.png
           else
             printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xdc\xccY\xe7\x00\x00\x00\x00IEND\xaeB`\x82' > res/mipmap-xxxhdpi/ic_launcher.png
+            cp res/mipmap-xxxhdpi/ic_launcher.png res/drawable/ic_cdv_splashscreen.png
             cp res/mipmap-xxxhdpi/ic_launcher.png www/icon.png
           fi
 
@@ -103,9 +105,10 @@ jobs:
             '  }' \
             '}' > cordova_app/build.json
 
-          mkdir -p cordova_app/res/xml cordova_app/res/mipmap-xxxhdpi
+          mkdir -p cordova_app/res/xml cordova_app/res/mipmap-xxxhdpi cordova_app/res/drawable
           cp res/xml/file_paths.xml cordova_app/res/xml/file_paths.xml
           cp res/mipmap-xxxhdpi/ic_launcher.png cordova_app/res/mipmap-xxxhdpi/ic_launcher.png
+          cp res/drawable/ic_cdv_splashscreen.png cordova_app/res/drawable/ic_cdv_splashscreen.png
 
           rm -rf cordova_app/www/*
           cp -r www/* cordova_app/www/
@@ -122,7 +125,7 @@ jobs:
           cordova prepare android --no-telemetry
           cordova plugin list
 
-      - name: Sync Native Splash Icon & Build Debug Android APK
+      - name: Force Custom Splash Icon (No Robotic Logo) & Build APK
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
@@ -133,7 +136,6 @@ jobs:
           fi
 
           if [ ! -f "platforms/android/cordova/Api.js" ]; then
-            echo "Android Api.js missing, re-initializing android platform..."
             cordova platform remove android --no-telemetry || true
             cordova platform add android@13.0.0 --no-telemetry
             cordova prepare android --no-telemetry
@@ -150,17 +152,26 @@ jobs:
               [ -d "$d" ] && cp res/mipmap-xxxhdpi/ic_launcher.png "$d/ic_launcher_round.png" 2>/dev/null || true
               [ -d "$d" ] && cp res/mipmap-xxxhdpi/ic_launcher.png "$d/ic_launcher_foreground.png" 2>/dev/null || true
             done
-            mkdir -p "$RES_MAIN/drawable"
-            cp res/mipmap-xxxhdpi/ic_launcher.png "$RES_MAIN/drawable/ic_cdv_splashscreen.png" 2>/dev/null || true
+            mkdir -p "$RES_MAIN/drawable" "$RES_MAIN/drawable-nodpi" "$RES_MAIN/values-v31"
+            cp res/drawable/ic_cdv_splashscreen.png "$RES_MAIN/drawable/ic_cdv_splashscreen.png" 2>/dev/null || true
+            cp res/drawable/ic_cdv_splashscreen.png "$RES_MAIN/drawable-nodpi/ic_cdv_splashscreen.png" 2>/dev/null || true
           fi
 
-          for st in "$RES_MAIN"/values*/styles.xml "$RES_MAIN"/values*/themes.xml; do
-            if [ -f "$st" ]; then
-              sed -i 's/@mipmap\/ic_launcher_foreground/@drawable\/ic_cdv_splashscreen/g' "$st" || true
-              sed -i 's/android:windowSplashScreenAnimatedIcon.*/android:windowSplashScreenAnimatedIcon">@drawable\/ic_cdv_splashscreen<\/item>/g' "$st" || true
-              sed -i 's/android:windowSplashScreenBackground.*/android:windowSplashScreenBackground">#61B223<\/item>/g' "$st" || true
-            fi
-          done
+          # Remove default robotic vector splash xml if present
+          rm -f "$RES_MAIN/drawable/ic_cdv_splashscreen.xml" "$RES_MAIN/drawable-v24/ic_cdv_splashscreen.xml" 2>/dev/null || true
+
+          # Force Android 12+ splash screen to use custom logo & exact green background
+          cat > "$RES_MAIN/values-v31/styles.xml" << 'EOF'
+          <?xml version='1.0' encoding='utf-8'?>
+          <resources>
+              <style name="Theme.App.SplashScreen" parent="Theme.SplashScreen.IconBackground">
+                  <item name="windowSplashScreenBackground">#61B223</item>
+                  <item name="windowSplashScreenAnimatedIcon">@drawable/ic_cdv_splashscreen</item>
+                  <item name="windowSplashScreenIconBackgroundColor">#61B223</item>
+                  <item name="postSplashScreenTheme">@style/Theme.AppCompat.NoActionBar</item>
+              </style>
+          </resources>
+          EOF
 
           MANIFEST="$RES_MAIN/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
